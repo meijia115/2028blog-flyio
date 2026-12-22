@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect x="2" y="2" width="60" height="60" rx="10" fill="#8b3a3a"/>
+  <rect x="7" y="7" width="50" height="50" rx="6" fill="none" stroke="#f7f1e3" stroke-width="2" stroke-opacity="0.92"/>
+  <text x="32" y="33" text-anchor="middle" dominant-baseline="central" fill="#f7f1e3" font-family="'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', 'LXGW WenKai Screen', 'STKaiti', 'KaiTi', serif" font-size="34" font-weight="700">岁</text>
+</svg>

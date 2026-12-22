@@ -1,0 +1,54 @@
+name: Deploy to Fly.io
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: fly-deploy-2028blog
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy (Singapore, single-node SQLite)
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      FLY_APP: 2028blog-flyio
+      FLY_REGION: sin
+      FLY_VOLUME: blog_data
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Ensure Fly.io app exists
+        run: |
+          if ! flyctl status --app "$FLY_APP" >/dev/null 2>&1; then
+            echo "App $FLY_APP not found, creating..."
+            flyctl apps create "$FLY_APP" --machines
+          else
+            echo "App $FLY_APP already exists."
+          fi
+
+      - name: Ensure persistent volume exists
+        run: |
+          EXISTING_VOL=$(flyctl volumes list --app "$FLY_APP" --json | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)
+          matches = [v for v in data if v.get('name') == '$FLY_VOLUME' and v.get('region') == '$FLY_REGION']
+          print(matches[0]['id'] if matches else '')
+          ")
+          if [ -z "$EXISTING_VOL" ]; then
+            echo "Creating 1GB volume $FLY_VOLUME in $FLY_REGION..."
+            flyctl volumes create "$FLY_VOLUME" --app "$FLY_APP" --region "$FLY_REGION" --size 1 --yes
+          else
+            echo "Volume $FLY_VOLUME already exists ($EXISTING_VOL)."
+          fi
+
+      - name: Deploy single machine (--ha=false for SQLite safety)
+        run: flyctl deploy --app "$FLY_APP" --remote-only --ha=false

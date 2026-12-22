@@ -1,0 +1,42 @@
+# 本地配置与敏感数据
+config.php
+.env
+.env.*
+
+# 运行时数据与数据库
+data/*.db
+data/*.db-*
+data/*.sqlite
+data/*.sqlite3
+data/install.lock
+data/logs/*
+data/cache/*
+data/backups/*
+data/sessions/*
+data/tmp/*
+data/vault/*
+!data/.htaccess
+!data/index.html
+
+# 上传文件（保留目录防护文件）
+uploads/*
+!uploads/.htaccess
+!uploads/backup/
+!uploads/backup/*
+!uploads/_private/
+!uploads/_private/*
+uploads/backup/*
+!uploads/backup/.htaccess
+!uploads/backup/index.html
+uploads/_private/*
+!uploads/_private/.htaccess
+!uploads/_private/index.html
+
+# 压缩包、日志与临时文件
+*.zip
+*.log
+/tmp
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
