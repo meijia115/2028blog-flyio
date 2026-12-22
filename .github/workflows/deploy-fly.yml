@@ -30,7 +30,7 @@ jobs:
         run: |
           if ! flyctl status --app "$FLY_APP" >/dev/null 2>&1; then
             echo "App $FLY_APP not found, creating..."
-            flyctl apps create "$FLY_APP" --machines
+            flyctl apps create "$FLY_APP" --org personal
           else
             echo "App $FLY_APP already exists."
           fi
