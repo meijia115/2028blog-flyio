@@ -32,27 +32,27 @@ $storageSummary = count($storages) > 2
     <a class="stat-card no-underline block" href="<?= url('admin/posts') ?>">
       <div class="stat-card-head"><span class="stat-label">文章总数</span><i class="ph ph-pen-nib stat-card-icon"></i></div>
       <div class="stat-value"><?= $st['posts'] ?></div>
-      <div class="stat-sub">本月 +<?= $st['posts_month'] ?> · 草稿 <?= $st['drafts'] ?> · 置顶 <?= $st['pinned'] ?> · <?= $st['views'] ?> 阅</div>
+      <div class="stat-sub dash-segs"><span class="dash-seg">本月 +<?= $st['posts_month'] ?></span><span class="dash-seg">草稿 <?= $st['drafts'] ?></span><span class="dash-seg">置顶 <?= $st['pinned'] ?></span><span class="dash-seg"><?= $st['views'] ?> 阅</span></div>
     </a>
     <a class="stat-card no-underline block" href="<?= url('admin/albums') ?>">
       <div class="stat-card-head"><span class="stat-label">相册总数</span><i class="ph ph-images stat-card-icon"></i></div>
       <div class="stat-value"><?= $st['albums'] ?></div>
-      <div class="stat-sub">共 <?= $st['photos'] ?> 张 · 私密 <?= $st['album_priv'] ?> · 加密 <?= $st['album_enc'] ?></div>
+      <div class="stat-sub dash-segs"><span class="dash-seg">共 <?= $st['photos'] ?> 张</span><span class="dash-seg">私密 <?= $st['album_priv'] ?></span><span class="dash-seg">加密 <?= $st['album_enc'] ?></span></div>
     </a>
     <a class="stat-card no-underline block" href="<?= url('admin/drive') ?>">
       <div class="stat-card-head"><span class="stat-label">网盘文件</span><i class="ph ph-hard-drives stat-card-icon"></i></div>
       <div class="stat-value"><?= $st['files'] ?></div>
-      <div class="stat-sub">占用 <?= e(Storage::human($st['file_size'])) ?> · <?= $st['drive_cats'] ?> 分类 · 下载 <?= $st['downloads'] ?> 次</div>
+      <div class="stat-sub dash-segs"><span class="dash-seg">占用 <?= e(Storage::human($st['file_size'])) ?></span><span class="dash-seg"><?= $st['drive_cats'] ?> 分类</span><span class="dash-seg">下载 <?= $st['downloads'] ?> 次</span></div>
     </a>
     <a class="stat-card no-underline block<?= $st['unread'] || $st['review'] ? ' card-unread' : '' ?>" href="<?= url('admin/comments', [], 'tab=message&f=' . ($st['review'] ? 'review' : 'unread')) ?>">
       <div class="stat-card-head"><span class="stat-label"><?= $st['review'] ? '待审留言与评论' : '未读留言与评论' ?></span><i class="ph ph-envelope-simple stat-card-icon"></i></div>
       <div class="stat-value"><?= $st['review'] ?: $st['unread'] ?></div>
-      <div class="stat-sub">留言 <?= $st['msgs'] ?> · 评论 <?= $st['cmts'] ?> · 未读 <?= $st['unread'] ?></div>
+      <div class="stat-sub dash-segs"><span class="dash-seg">留言 <?= $st['msgs'] ?></span><span class="dash-seg">评论 <?= $st['cmts'] ?></span><span class="dash-seg">未读 <?= $st['unread'] ?></span></div>
     </a>
     <a class="stat-card no-underline block" href="<?= url('todo') ?>">
       <div class="stat-card-head"><span class="stat-label">待办事项</span><i class="ph ph-check-square-offset stat-card-icon"></i></div>
       <div class="stat-value"><?= $st['todo_pending'] ?></div>
-      <div class="stat-sub">总计 <?= $st['todo'] ?> 项 · 已办 <?= $st['todo_done'] ?> · 进行中 <?= $st['todo_pending'] ?><?= $st['todo_overdue'] > 0 ? ' · <span class="text-[#a93226] font-bold">超期 ' . $st['todo_overdue'] . '</span>' : ' · 超期 0' ?></div>
+      <div class="stat-sub dash-segs"><span class="dash-seg">总计 <?= $st['todo'] ?> 项</span><span class="dash-seg">已办 <?= $st['todo_done'] ?></span><span class="dash-seg">进行中 <?= $st['todo_pending'] ?></span><span class="dash-seg"><?= $st['todo_overdue'] > 0 ? '<span class="text-[#a93226] font-bold">超期 ' . $st['todo_overdue'] . '</span>' : '超期 0' ?></span></div>
     </a>
     <a class="stat-card no-underline block" href="<?= url('admin/settings', [], 'tab=storage') ?>">
       <div class="stat-card-head"><span class="stat-label">存储用量</span><i class="ph ph-database stat-card-icon"></i></div>
@@ -174,9 +174,9 @@ $storageSummary = count($storages) > 2
       </div>
       <div class="dash-bottom-box">
         <div class="dash-sys-box">
-          <p>岁月博客 v<?= e($env['version']) ?> · PHP <?= e($env['php']) ?> · <?= $env['db'] === 'mysql' ? 'MySQL / MariaDB' : 'SQLite' ?></p>
-          <p>上传上限 <?= e($env['upload']) ?> · 缩略图 <?= $env['gd'] ? '✓' : '✗（需 GD/Imagick）' ?> · EXIF <?= $env['exif'] ? '✓' : '✗' ?> · 远程存储 <?= $env['curl'] ? '✓' : '✗（需 curl）' ?></p>
-          <p>上次备份：<?= $lastBackup['at'] !== '' ? e(Time::date($lastBackup['at'], true)) . ' · ' . ($lastBackup['msg'] === 'ok' ? '成功' : '<span class="text-[#c4493c]">失败</span>') : '<span class="text-[#c4493c]">从未备份</span>' ?></p>
+          <p class="dash-segs"><span class="dash-seg">岁月博客 v<?= e($env['version']) ?></span><span class="dash-seg">PHP <?= e($env['php']) ?></span><span class="dash-seg"><?= $env['db'] === 'mysql' ? 'MySQL / MariaDB' : 'SQLite' ?></span></p>
+          <p class="dash-segs"><span class="dash-seg">上传上限 <?= e($env['upload']) ?></span><span class="dash-seg">缩略图 <?= $env['gd'] ? '✓' : '✗（需 GD/Imagick）' ?></span><span class="dash-seg">EXIF <?= $env['exif'] ? '✓' : '✗' ?></span><span class="dash-seg">远程存储 <?= $env['curl'] ? '✓' : '✗（需 curl）' ?></span></p>
+          <p class="dash-segs"><span class="dash-seg">上次备份：<?= $lastBackup['at'] !== '' ? e(Time::date($lastBackup['at'], true)) : '<span class="text-[#c4493c]">从未备份</span>' ?></span><?php if ($lastBackup['at'] !== ''): ?><span class="dash-seg"><?= $lastBackup['msg'] === 'ok' ? '成功' : '<span class="text-[#c4493c]">失败</span>' ?></span><?php endif; ?></p>
         </div>
       </div>
     </section>

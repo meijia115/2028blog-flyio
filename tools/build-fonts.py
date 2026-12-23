@@ -290,12 +290,12 @@ def main() -> int:
         "",
     ]
 
-    def emit_face(family: str, weight: int, filename: str, cps: set, include_range: bool = True) -> None:
+    def emit_face(family: str, weight: int, filename: str, cps: set, include_range: bool = True, font_display: str = "optional") -> None:
         css_blocks.append("@font-face {")
         css_blocks.append(f"  font-family: '{family}';")
         css_blocks.append("  font-style: normal;")
         css_blocks.append(f"  font-weight: {weight};")
-        css_blocks.append("  font-display: fallback;")
+        css_blocks.append(f"  font-display: {font_display};")
         css_blocks.append(f"  src: url('{filename}') format('woff2');")
         if include_range:
             css_blocks.append(f"  unicode-range: {format_unicode_range(cps)};")
@@ -326,8 +326,8 @@ def main() -> int:
         actual = subset_to_woff2(wk_cache, FONTS_DIR / fname, cps)
         emit_face("LXGW WenKai Screen", 400, fname, actual)
 
-    # 马善政 400 (保留原声明)
-    emit_face("Ma Shan Zheng", 400, "ma-shan-zheng-400.woff2", set(), include_range=False)
+    # 马善政 400 (保留原声明，使用 fallback 保证站名书法字正常渲染)
+    emit_face("Ma Shan Zheng", 400, "ma-shan-zheng-400.woff2", set(), include_range=False, font_display="fallback")
 
     # 写入 fonts.css（无 UTF-8 BOM）
     css_path = FONTS_DIR / "fonts.css"
