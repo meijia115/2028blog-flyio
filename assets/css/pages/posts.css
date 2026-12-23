@@ -17,7 +17,7 @@
   font-family: var(--font-serif);
   font-size: 1.125rem;
   line-height: 1.35;
-  font-weight: bold;
+  font-weight: 400;
   color: var(--text-main);
   transition: color var(--transition-base);
   flex: 0 1 auto;

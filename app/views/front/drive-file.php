@@ -18,6 +18,7 @@ $dl = url('drive.download', ['id' => $file['id']]);
 $canPreview = !empty($fileMeta['can_preview']);
 $dt = Time::local($file['created_at']);
 $cnDate = Lunar::formatCnWithSolar($dt);
+$solarDate = $dt ? $dt->format('Y-m-d') : '';
 $collectionName = trim((string) ($file['collection'] ?? ''));
 View::start('after');
 ?>
@@ -78,16 +79,21 @@ View::start('after');
       <?php if ($canPreview): ?><span class="visual-hover-tip"><i class="ph ph-book-open-text"></i> 点击展卷</span><?php endif; ?>
     </div>
     <div class="file-details">
-      <span class="file-category-tag"><?= e($file['category_name'] ?: '未分类') ?></span>
-      <?php if ($file['visibility'] === 'private' || ($file['category_visibility'] ?? '') === 'private'): ?><span class="file-category-tag file-tag-lock"><i class="ph ph-lock"></i> 私有</span><?php endif; ?>
-      <?php if (is_admin() && !empty($file['is_hidden'])): ?><span class="file-category-tag file-tag-lock"><i class="ph ph-eye-slash"></i> 已隐藏</span><?php endif; ?>
-      <h1 class="file-title" id="fd-file-title"><?= e($file['name']) ?></h1>
-      <div class="meta-grid">
-        <span class="meta-label">文件规格：</span><span id="fd-meta-spec"><?= e(Storage::human((int) $file['size'])) ?> · <?= e($kindLabel) ?><?php if ($canPreview): ?><span class="meta-preview-dot"> · 可在线展卷</span><?php endif; ?></span>
-        <span class="meta-label">收录时间：</span><span id="fd-meta-date"><?= e($cnDate) ?></span>
-        <span class="meta-label">取阅次数：</span><span id="fd-meta-downloads"><?= number_format((int) $file['downloads']) ?> 次</span>
+      <div class="file-head-meta">
+        <div class="file-tags">
+          <span class="file-category-tag"><?= e($file['category_name'] ?: '未分类') ?></span>
+          <?php if ($file['visibility'] === 'private' || ($file['category_visibility'] ?? '') === 'private'): ?><span class="file-category-tag file-tag-lock"><i class="ph ph-lock"></i> 私有</span><?php endif; ?>
+          <?php if (is_admin() && !empty($file['is_hidden'])): ?><span class="file-category-tag file-tag-lock"><i class="ph ph-eye-slash"></i> 已隐藏</span><?php endif; ?>
+        </div>
+        <h1 class="file-title" id="fd-file-title"><?= e($file['name']) ?></h1>
+        <div class="file-spec-short"><?= e(Storage::human((int) $file['size'])) ?> · <?= e($ext) ?><?php if ($canPreview): ?> · 可展卷<?php endif; ?></div>
       </div>
-      <div class="action-bar">
+      <div class="meta-grid">
+        <span class="meta-label">文件规格<span class="meta-colon">：</span></span><span class="meta-val" id="fd-meta-spec"><?= e(Storage::human((int) $file['size'])) ?> · <?= e($kindLabel) ?><?php if ($canPreview): ?><span class="meta-preview-dot"> · 可在线展卷</span><?php endif; ?></span>
+        <span class="meta-label">收录时间<span class="meta-colon">：</span></span><span class="meta-val" id="fd-meta-date"><span class="meta-date-full"><?= e($cnDate) ?></span><span class="meta-date-short"><?= e($solarDate) ?></span></span>
+        <span class="meta-label">取阅次数<span class="meta-colon">：</span></span><span class="meta-val" id="fd-meta-downloads"><?= number_format((int) $file['downloads']) ?> 次</span>
+      </div>
+      <div class="action-bar<?= $canPreview ? ' has-preview' : '' ?>">
         <?php if ($canPreview): ?><button type="button" class="btn-preview" id="fd-preview-btn" data-action="df-preview-file"><i class="ph ph-book-open-text"></i> 展卷预览</button><?php endif; ?>
         <a class="btn-download" id="fd-download-btn" href="<?= e($dl) ?>"><i class="ph ph-download-simple"></i> 取阅典籍</a>
         <button type="button" class="btn-share" data-action="df-share-file"><i class="ph ph-share-network"></i> 分享</button>

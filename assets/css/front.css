@@ -51,7 +51,55 @@ main.tex-paper { min-width: 0; overflow-x: clip; }
   .cmt-field, .cmt-field-wide { width: 100%; text-align: left; }
   .cmt-form .btn-post { width: 58px; height: 58px; align-self: flex-end; }
   .cmt-item-host { padding-left: 1.5rem; }
-  .post-meta-row, .album-meta-row { gap: 0.4rem 0.85rem !important; font-size: 0.8125rem; line-height: 1.5; }
+  .album-meta-row { gap: 0.4rem 0.85rem !important; font-size: 0.8125rem; line-height: 1.5; }
+  .post-header.mb-10 { margin-bottom: 1.5rem; padding-bottom: 0.9rem; }
+  .post-header .post-title { font-size: 1.5rem; line-height: 1.35; margin-bottom: 0.65rem; }
+  .post-meta-row.flex {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.78rem;
+    line-height: 1.35;
+  }
+  .post-meta-row .post-meta-main {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.55rem;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .post-meta-row .post-meta-date,
+  .post-meta-row .post-meta-views {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .post-meta-row .post-meta-cat {
+    white-space: nowrap;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .post-meta-row .post-meta-shichen,
+  .post-meta-row .post-meta-readtime,
+  .post-meta-row .post-seal-label {
+    display: none;
+  }
+  .post-meta-row .post-seals.flex {
+    gap: 0.4rem;
+    flex-shrink: 0;
+    margin-left: 0;
+  }
+  .post-meta-row .article-seal {
+    min-width: 1.65rem;
+    height: 1.65rem;
+    padding: 0 0.22rem;
+    font-size: 0.68rem;
+    border-width: 1.5px;
+    border-radius: 3px;
+  }
 }
 
 /* 日志详情：顶部工具行与正文字号调节控件 */
@@ -124,14 +172,53 @@ main.tex-paper { min-width: 0; overflow-x: clip; }
 }
 
 /* 日志详情：上一篇 / 下一篇、加密占位（重构新增） */
+.post-meta-main { display: contents; }
 .post-nav-link { color: var(--text-muted); transition: color var(--transition-base); }
 .post-nav-link:hover, .post-nav-link:hover span { color: var(--accent-color); }
 .post-nav-title { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+@media (max-width: 768px) {
+  .post-prev-next.flex {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+    width: 100%;
+    padding: 0;
+    gap: 0.65rem;
+    margin-bottom: 2.5rem;
+  }
+  .post-prev-next .post-nav-spacer { display: none; }
+  .post-prev-next .post-nav-link {
+    min-width: 0;
+    width: 100%;
+    justify-content: center;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--line-color);
+    border-radius: var(--radius-md);
+    background: rgba(253, 251, 246, 0.72);
+    box-shadow: var(--shadow-sm);
+  }
+  .post-prev-next .post-nav-prev {
+    grid-column: 1;
+    align-items: flex-start;
+    text-align: left;
+  }
+  .post-prev-next .post-nav-next {
+    grid-column: 2;
+    align-items: flex-end;
+    text-align: right;
+  }
+  .post-prev-next .post-nav-prefix { display: none; }
+  .post-prev-next .post-nav-title {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
 @media (max-width: 640px) {
   .post-admin-edit.absolute { position: static; margin-top: 0.75rem; justify-content: flex-end; }
-  .post-prev-next { flex-direction: column; align-items: stretch; padding-left: 0; padding-right: 0; gap: 0.75rem; }
-  .post-prev-next .post-nav-link { align-items: flex-start; padding: 0.75rem 0.9rem; border: 1px dashed var(--line-color); border-radius: 4px; background: rgba(255,255,255,0.45); }
-  .post-prev-next .post-nav-title { max-width: 100%; white-space: normal; }
 }
 .locked-article { border: 1px dashed var(--line-color); background: rgba(255,255,255,.35); }
 .locked-article .hero-seal { margin: 0 auto 1.5rem; }

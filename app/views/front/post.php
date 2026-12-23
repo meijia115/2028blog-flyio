@@ -23,7 +23,7 @@ View::partial('encrypt-modal');
 View::end();
 ?>
 <main id="main-content" class="flex-1 tex-paper p-6 md:p-12 shadow-[inset_15px_0_20px_-10px_rgba(0,0,0,0.1)] relative">
-  <header class="mb-10 border-b border-theme-line pb-6 relative">
+  <header class="post-header mb-10 border-b border-theme-line pb-6 relative">
     <div class="post-top-bar">
       <a href="<?= url('posts') ?>" class="back-link"><i class="ph ph-arrow-left"></i> 返回<?= e(module_name('posts')) ?></a>
       <div class="post-top-actions">
@@ -37,23 +37,30 @@ View::end();
         <a href="<?= url('admin/post-edit', [], 'id=' . (int) $post['id']) ?>" class="admin-only post-admin-edit text-xs text-hint hover:text-theme-red transition-colors font-serif flex items-center gap-1"><i class="ph ph-pencil-simple"></i> 编辑</a>
       </div>
     </div>
-    <h1 class="text-3xl font-bold text-theme-ink mb-3 font-serif"><?= e($post['title']) ?></h1>
+    <?php
+      $cnParts = explode(' ', Time::cn($post['published_at']), 2);
+      $postDateText = $cnParts[0] ?? '';
+      $postShichen = $cnParts[1] ?? '';
+    ?>
+    <h1 class="post-title text-3xl font-bold text-theme-ink mb-3 font-serif"><?= e($post['title']) ?></h1>
     <div class="post-meta-row flex items-center flex-wrap gap-6 text-sm text-hint font-hand">
-      <span class="flex items-center gap-1"><i class="ph ph-calendar-blank"></i> <?= e(Time::cn($post['published_at'])) ?></span>
-      <?php if ($cat): ?>
-        <a href="<?= url('posts.cat', ['slug' => $cat['slug']]) ?>" class="post-cat-link flex items-center gap-1"><i class="ph ph-folder"></i> <?= e($cat['name']) ?></a>
-      <?php else: ?>
-        <span class="flex items-center gap-1"><i class="ph ph-folder"></i> 未分类</span>
-      <?php endif; ?>
-      <span class="flex items-center gap-1"><i class="ph ph-eye"></i> <?= (int) $post['views'] ?> 阅</span>
-      <?php if ($unlocked && $words > 0): ?><span class="flex items-center gap-1"><i class="ph ph-book-open-text"></i> 约 <?= number_format($words) ?> 字 · 阅读约 <?= $minutes ?> 分钟</span><?php endif; ?>
-      <?php if ($post['visibility'] === 'password'): ?><span class="flex items-center gap-1 text-theme-red"><i class="ph ph-lock-key"></i> 加密</span><?php endif; ?>
-      <?php if ($post['visibility'] === 'private'): ?><span class="flex items-center gap-1 text-theme-red"><i class="ph ph-eye-slash"></i> 仅自己可见</span><?php endif; ?>
-      <?php if ($post['status'] === 'draft'): ?><span class="tag tag-gray">草稿预览</span><?php endif; ?>
+      <span class="post-meta-main">
+        <span class="post-meta-date flex items-center gap-1"><i class="ph ph-calendar-blank"></i> <span><?= e($postDateText) ?><?php if ($postShichen !== ''): ?><span class="post-meta-shichen"> <?= e($postShichen) ?></span><?php endif; ?></span></span>
+        <?php if ($cat): ?>
+          <a href="<?= url('posts.cat', ['slug' => $cat['slug']]) ?>" class="post-cat-link post-meta-cat flex items-center gap-1"><i class="ph ph-folder"></i> <?= e($cat['name']) ?></a>
+        <?php else: ?>
+          <span class="post-meta-cat flex items-center gap-1"><i class="ph ph-folder"></i> 未分类</span>
+        <?php endif; ?>
+        <span class="post-meta-views flex items-center gap-1"><i class="ph ph-eye"></i> <?= (int) $post['views'] ?> 阅</span>
+        <?php if ($unlocked && $words > 0): ?><span class="post-meta-readtime flex items-center gap-1"><i class="ph ph-book-open-text"></i> 约 <?= number_format($words) ?> 字 · 阅读约 <?= $minutes ?> 分钟</span><?php endif; ?>
+        <?php if ($post['visibility'] === 'password'): ?><span class="post-meta-flag flex items-center gap-1 text-theme-red"><i class="ph ph-lock-key"></i> 加密</span><?php endif; ?>
+        <?php if ($post['visibility'] === 'private'): ?><span class="post-meta-flag flex items-center gap-1 text-theme-red"><i class="ph ph-eye-slash"></i> 仅自己可见</span><?php endif; ?>
+        <?php if ($post['status'] === 'draft'): ?><span class="post-meta-flag tag tag-gray">草稿预览</span><?php endif; ?>
+      </span>
       <?php if ((string) $post['weather'] !== '' || (string) $post['mood'] !== ''): ?>
       <span class="post-seals flex items-center gap-4 ml-auto">
-        <?php if ((string) $post['weather'] !== ''): ?><span class="flex items-center gap-1 text-xs"><span class="article-seal article-seal-weather"><?= e($post['weather']) ?></span><span class="text-hint font-hand text-xs ml-1">天气</span></span><?php endif; ?>
-        <?php if ((string) $post['mood'] !== ''): ?><span class="flex items-center gap-1 text-xs"><span class="article-seal article-seal-mood"><?= e($post['mood']) ?></span><span class="text-hint font-hand text-xs ml-1">心情</span></span><?php endif; ?>
+        <?php if ((string) $post['weather'] !== ''): ?><span class="post-seal-item flex items-center gap-1 text-xs"><span class="article-seal article-seal-weather"><?= e($post['weather']) ?></span><span class="post-seal-label text-hint font-hand text-xs ml-1">天气</span></span><?php endif; ?>
+        <?php if ((string) $post['mood'] !== ''): ?><span class="post-seal-item flex items-center gap-1 text-xs"><span class="article-seal article-seal-mood"><?= e($post['mood']) ?></span><span class="post-seal-label text-hint font-hand text-xs ml-1">心情</span></span><?php endif; ?>
       </span>
       <?php endif; ?>
     </div>
@@ -94,8 +101,8 @@ View::end();
 
   <?php if ($prev || $next): ?>
   <nav class="post-prev-next flex justify-between items-center font-serif text-sm mb-16 px-4 gap-4">
-    <?php if ($prev): ?><a href="<?= url('post', ['id' => $prev['id']]) ?>" class="post-nav-link flex flex-col items-start gap-1 no-underline"><span class="text-xs text-hint">← 前尘</span><span class="post-nav-title">上一篇：<?= e($prev['title']) ?></span></a><?php else: ?><span></span><?php endif; ?>
-    <?php if ($next): ?><a href="<?= url('post', ['id' => $next['id']]) ?>" class="post-nav-link flex flex-col items-end gap-1 no-underline"><span class="text-xs text-hint">后记 →</span><span class="post-nav-title">下一篇：<?= e($next['title']) ?></span></a><?php endif; ?>
+    <?php if ($prev): ?><a href="<?= url('post', ['id' => $prev['id']]) ?>" class="post-nav-link post-nav-prev flex flex-col items-start gap-1 no-underline"><span class="post-nav-label text-xs text-hint">← 前尘</span><span class="post-nav-title"><span class="post-nav-prefix">上一篇：</span><?= e($prev['title']) ?></span></a><?php else: ?><span class="post-nav-spacer" aria-hidden="true"></span><?php endif; ?>
+    <?php if ($next): ?><a href="<?= url('post', ['id' => $next['id']]) ?>" class="post-nav-link post-nav-next flex flex-col items-end gap-1 no-underline"><span class="post-nav-label text-xs text-hint">后记 →</span><span class="post-nav-title"><span class="post-nav-prefix">下一篇：</span><?= e($next['title']) ?></span></a><?php endif; ?>
   </nav>
   <?php endif; ?>
 

@@ -46,4 +46,14 @@
 .lock-icon { position:absolute;top:8px;right:8px;color:var(--gold-text);font-size:1rem }
 .drive-group { container-type:inline-size;scroll-margin-top:1.5rem }
 @container (max-width: 520px) { .file-grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:1rem} }
-@media(max-width:768px) { .drive-group{scroll-margin-top:4.5rem} }
+@media(max-width:768px) {
+  .drive-group { scroll-margin-top: 4.5rem; }
+  .drive-group .file-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; padding: 0.5rem 0; }
+  .drive-group .file-card { padding: 1rem 0.7rem 0.85rem; min-width: 0; }
+  .drive-group .file-card::before { top: 8px; left: 8px; height: 12px; }
+  .drive-group .icon-c { font-size: 2rem; margin-bottom: 8px; }
+  .drive-group .file-name { font-size: 0.84rem; line-height: 1.38; margin-bottom: 4px; width: 100%; word-break: break-word; }
+  .drive-group .file-meta { font-size: 0.7rem; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .drive-group .collection-badge { top: 6px; right: 6px; padding: 0 6px; font-size: 0.64rem; }
+  .drive-group .file-card-collection { box-shadow: 2px 2px 0 -1px #f7f1e3, 2px 2px 0 0 rgba(220, 211, 178, 0.92), 3px 5px 10px rgba(44, 34, 24, 0.07); }
+}

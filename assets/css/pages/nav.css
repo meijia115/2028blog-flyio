@@ -18,4 +18,16 @@
 .site-card-p:hover::after { content:"机要";border-color:var(--spine-color);color:var(--spine-color) }
 .nav-group { scroll-margin-top:1.5rem }
 @media(hover:none) { .site-card::after { display:none } .site-card:hover .card-t { padding-right:0 } }
-@media(max-width:768px) { .card-grid{grid-template-columns:1fr} .nav-group{scroll-margin-top:4.5rem} }
+@media(max-width:768px) {
+  .card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.55rem; padding: 0.5rem 0; }
+  .site-card { flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0.7rem 0.45rem; gap: 0.45rem; min-width: 0; }
+  .site-card::after { display: none; }
+  .site-card:hover { transform: none; }
+  .card-i { width: 30px; height: 30px; font-size: 1rem; }
+  .card-i .site-favicon { width: 18px; height: 18px; }
+  .card-c { width: 100%; min-width: 0; }
+  .card-t { font-size: 0.78rem; font-weight: 500; margin-bottom: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .site-card:hover .card-t { padding-right: 0; }
+  .card-d { display: none; }
+  .nav-group { scroll-margin-top: 4.5rem; }
+}
