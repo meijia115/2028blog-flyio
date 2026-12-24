@@ -53,7 +53,7 @@ $fontMode = (string) setting('font_mode', 'local');
 <?php endforeach; ?>
 <?php endif; ?>
 <meta name="csrf-token" content="<?= e(session_status() === PHP_SESSION_ACTIVE ? csrf_token() : '') ?>">
-<style>html,body{margin:0;background:#cfc6b5;color:#2c2c2c}a{color:inherit;text-decoration:none}.hidden{display:none}.skip-link{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.tex-paper{background:#f7f1e3}.tex-spine{background:#2c2a29;color:#dcd3b2}</style>
+<style>html,body{margin:0;background:#cfc6b5;color:#2c2c2c}a{color:inherit;text-decoration:none}.hidden{display:none}.skip-link{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.tex-paper{background:#f7f1e3}.tex-spine{background:#2c2a29;color:#dcd3b2}@media(max-width:767px){:where(.-translate-x-full){position:fixed;top:0;bottom:0;left:0;width:240px;transform:translateX(-100%)}}</style>
 <link rel="stylesheet" href="<?= e(asset_url('css/' . ($isAdminLayout ? 'admin' : 'front') . '.bundle.css')) ?>" fetchpriority="high">
 <link rel="preload" as="font" type="font/woff2" href="<?= SY_A ?>icons/Phosphor.woff2" crossorigin>
 <?php if (!$isAdminLayout && ($page ?? '') === 'todo'): ?>

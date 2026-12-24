@@ -22,13 +22,30 @@
   .recent-grid { grid-template-columns: minmax(0, 1fr); gap: 1.15rem; margin-bottom: 2rem; }
   .recent-grid:last-child { margin-bottom: 0; }
 }
-/* 首页 · 最近相册（2025 修改：替换年度印记） */
-.recent-album { padding: 0 0 1.25rem; overflow: hidden; }
-.recent-album .recent-album-cover { position: relative; aspect-ratio: 16 / 9; overflow: hidden; margin-bottom: 1rem; background: #e8dfcc; }
+/* 首页 · 近期光影（风格 A：图内文字 + 底部深墨柔焦渐变底块） */
+.recent-card.recent-album { padding: 0; background: #2c2a29; overflow: hidden; }
+.recent-album .recent-album-cover { position: relative; aspect-ratio: 16 / 10; margin-bottom: 0; overflow: hidden; background: #e8dfcc; }
 .recent-album .recent-album-cover::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px rgba(44, 42, 41, 0.08); pointer-events: none; }
-.recent-album .recent-album-cover img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
-.recent-album:hover .recent-album-cover img { transform: scale(1.03); }
-.recent-album .card-category, .recent-album h4, .recent-album p { padding: 0 1.5rem; }
+.recent-album .recent-album-cover img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+.recent-album:hover .recent-album-cover img { transform: scale(1.04); }
+.recent-album .recent-album-overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  padding: 2.8rem 1.15rem 1rem;
+  background: linear-gradient(to top, rgba(24, 22, 21, 0.90) 0%, rgba(24, 22, 21, 0.72) 52%, rgba(24, 22, 21, 0.24) 82%, rgba(24, 22, 21, 0) 100%);
+  color: #f7f1e3;
+}
+.recent-album .recent-album-overlay .card-category { padding: 0; font-size: 0.72rem; color: #e4d6b5; opacity: 1; margin-bottom: 0.3rem; font-weight: bold; letter-spacing: 0.05em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
+.recent-album .recent-album-overlay h4 { padding: 0; font-size: 1.08rem; line-height: 1.38; color: #fdfbf6; margin-bottom: 0.3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); }
+.recent-album:hover .recent-album-overlay h4 { color: #ffffff; }
+.recent-album .recent-album-overlay p { padding: 0; margin-bottom: 0; font-size: 0.82rem; line-height: 1.58; color: rgba(247, 241, 227, 0.88); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
+@media (max-width: 768px) {
+  .recent-album .recent-album-overlay { padding: 2.4rem 1rem 0.9rem; }
+  .recent-album .recent-album-overlay h4 { font-size: 1rem; }
+}
 .home-uptime {
   margin-top: auto;
   padding-top: 2rem;
