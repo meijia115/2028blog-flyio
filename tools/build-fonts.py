@@ -290,7 +290,7 @@ def main() -> int:
         "",
     ]
 
-    def emit_face(family: str, weight: int, filename: str, cps: set, include_range: bool = True, font_display: str = "optional") -> None:
+    def emit_face(family: str, weight: int, filename: str, cps: set, include_range: bool = True, font_display: str = "fallback") -> None:
         css_blocks.append("@font-face {")
         css_blocks.append(f"  font-family: '{family}';")
         css_blocks.append("  font-style: normal;")

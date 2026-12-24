@@ -4,7 +4,7 @@ Options -Indexes
 DirectoryIndex index.php
 
 # 无 mod_rewrite 时的兜底拦截：禁止直接访问配置文件、数据库、隐藏配置、发布包与锁文件
-<FilesMatch "^(?:config(?:\.sample)?\.php|README\.md|CHANGELOG\.md|LICENSE|nginx\.conf\.example|\.user\.ini|\.htaccess|\.htpasswd|\.env(?:\..*)?|install\.lock|backup\.(?:lock|tick)|blog\.db)$|(?i)\.(?:sqlite\d?|db-wal|db-shm|db-journal)$|(?i)^suiyue-.*\.zip$">
+<FilesMatch "^(?:config(?:\.sample)?\.php|README\.md|CHANGELOG\.md|LICENSE|\.user\.ini|\.htaccess|\.htpasswd|\.env(?:\..*)?|install\.lock|backup\.(?:lock|tick)|blog\.db)$|(?i)\.(?:sqlite\d?|db-wal|db-shm|db-journal)$|(?i)^suiyue-.*\.zip$">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>
@@ -18,7 +18,7 @@ DirectoryIndex index.php
   # 禁止访问敏感目录、备份目录、隐藏配置、根目录归档包与数据库文件
   RewriteRule ^(data|core|app|tools|docs)(/|$) - [F,L]
   RewriteRule ^uploads/(backup|_private)(/|$) - [F,L]
-  RewriteRule ^(config\.php|config\.sample\.php|README\.md|CHANGELOG\.md|LICENSE|nginx\.conf\.example|\.user\.ini|[^/]+\.zip)$ - [F,L]
+  RewriteRule ^(config\.php|config\.sample\.php|README\.md|CHANGELOG\.md|LICENSE|\.user\.ini|[^/]+\.zip)$ - [F,L]
   RewriteRule ^\.(htaccess|htpasswd|env|git)(/|$) - [F,L]
   RewriteRule \.(sqlite\d?|db-wal|db-shm|db-journal)$ - [F,L]
 
@@ -37,10 +37,10 @@ DirectoryIndex index.php
 </IfModule>
 
 <IfModule mod_headers.c>
-  <FilesMatch "\.(woff|css|js|svg|png|jpg|jpeg|webp|gif)$">
+  <FilesMatch "\.(woff|svg|png|jpg|jpeg|webp|gif)$">
     Header set Cache-Control "public, max-age=2592000"
   </FilesMatch>
-  <FilesMatch "\.woff2$">
+  <FilesMatch "\.(woff2|css|js)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
 </IfModule>

@@ -7,9 +7,32 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CSS_DIR = os.path.join(ROOT, "assets", "css")
+ICONS_DIR = os.path.join(ROOT, "assets", "icons")
+PHOSPHOR_CSS = os.path.join(ICONS_DIR, "phosphor.css")
 
 SPLIT_FRONT_PAGES = {"todo.css", "drive-file.css"}
 SPLIT_ADMIN_PAGES = {"post-edit.css"}
+
+_URL_RE = re.compile(r"url\(\s*(['\"]?)([^'\")]+)\1\s*\)")
+
+
+def rewrite_relative_urls(css: str, src_dir: str, dst_dir: str) -> str:
+    """将 css 中形如 url("foo.ext") 的相对路径引用，按 src_dir 相对 dst_dir 的位置补上前缀，
+    确保把该源文件合并进 dst_dir 下的产物（如 assets/css/front.bundle.css）后，
+    相对路径依然能找到原始文件（跳过 data:/绝对路径/网络地址，不做任何改动）"""
+    rel_prefix = os.path.relpath(src_dir, dst_dir).replace(os.sep, "/")
+    if rel_prefix == ".":
+        return css
+
+    def _sub(m: "re.Match") -> str:
+        quote, target = m.group(1), m.group(2)
+        if target.startswith(("data:", "http://", "https://", "//", "/")):
+            return m.group(0)
+        new_target = rel_prefix + "/" + target
+        q = quote or ""
+        return f"url({q}{new_target}{q})"
+
+    return _URL_RE.sub(_sub, css)
 
 
 def strip_css_comments_preserve_strings(css: str) -> str:
@@ -192,6 +215,8 @@ def build_bundle(out_name: str, inputs: list) -> None:
             raise ValueError(f"源文件包含 UTF-8 BOM: {path}")
         raw_total += len(raw)
         txt = raw.decode("utf-8")
+        if os.path.dirname(path) != CSS_DIR:
+            txt = rewrite_relative_urls(txt, os.path.dirname(path), CSS_DIR)
         verify_css_braces(txt, os.path.relpath(path, ROOT))
         parts.append(minify_css_safe(txt).rstrip("\n"))
 
@@ -222,6 +247,7 @@ def main() -> int:
 
     front_inputs = [
         os.path.join(CSS_DIR, "tokens.css"),
+        PHOSPHOR_CSS,
         os.path.join(CSS_DIR, "tailwind.css"),
         os.path.join(CSS_DIR, "shared.css"),
         os.path.join(CSS_DIR, "front.css"),
@@ -230,6 +256,7 @@ def main() -> int:
     ]
     admin_inputs = [
         os.path.join(CSS_DIR, "tokens.css"),
+        PHOSPHOR_CSS,
         os.path.join(CSS_DIR, "tailwind.css"),
         os.path.join(CSS_DIR, "shared.css"),
         os.path.join(CSS_DIR, "admin.css"),

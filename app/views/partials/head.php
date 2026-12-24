@@ -53,9 +53,9 @@ $fontMode = (string) setting('font_mode', 'local');
 <?php endforeach; ?>
 <?php endif; ?>
 <meta name="csrf-token" content="<?= e(session_status() === PHP_SESSION_ACTIVE ? csrf_token() : '') ?>">
+<style>html,body{margin:0;background:#cfc6b5;color:#2c2c2c}a{color:inherit;text-decoration:none}.hidden{display:none!important}.skip-link{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.tex-paper{background:#f7f1e3}.tex-spine{background:#2c2a29;color:#dcd3b2}</style>
 <link rel="stylesheet" href="<?= e(asset_url('css/' . ($isAdminLayout ? 'admin' : 'front') . '.bundle.css')) ?>" fetchpriority="high">
 <link rel="preload" as="font" type="font/woff2" href="<?= SY_A ?>icons/Phosphor.woff2" crossorigin>
-<link rel="stylesheet" href="<?= e(asset_url('icons/phosphor.css')) ?>">
 <?php if (!$isAdminLayout && ($page ?? '') === 'todo'): ?>
 <link rel="stylesheet" href="<?= e(asset_url('css/todo.min.css')) ?>">
 <?php elseif (!$isAdminLayout && ($page ?? '') === 'drive-file'): ?>
@@ -64,9 +64,8 @@ $fontMode = (string) setting('font_mode', 'local');
 <link rel="stylesheet" href="<?= e(asset_url('css/post-edit.min.css')) ?>">
 <?php endif; ?>
 <?php if ($fontMode === 'local'): ?>
-<link rel="preload" as="font" type="font/woff2" href="<?= SY_A ?>fonts/ma-shan-zheng-400.woff2" crossorigin>
-<link rel="preload" as="font" type="font/woff2" href="<?= SY_A ?>fonts/noto-serif-sc-400-p1.woff2" crossorigin>
-<link rel="stylesheet" href="<?= e(asset_url('fonts/fonts.css')) ?>">
+<meta name="sy-fonts-css" content="<?= e(asset_url('fonts/fonts.css')) ?>">
+<noscript><link rel="stylesheet" href="<?= e(asset_url('fonts/fonts.css')) ?>"></noscript>
 <?php elseif ($fontMode === 'cdn' && setting('font_cdn')): ?>
 <link rel="stylesheet" href="<?= e(setting('font_cdn')) ?>">
 <?php endif; ?>

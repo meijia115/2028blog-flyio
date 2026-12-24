@@ -8,6 +8,19 @@
 (function(global) {
   'use strict';
 
+  /* 异步补载 fonts.css：从 <meta name="sy-fonts-css"> 读取地址，若页面尚未插入该样式表则
+     动态创建 <link> 并插入 document.head。纯外部脚本内的 DOM 操作，零 onload= 内联事件，
+     不等 DOMContentLoaded（core.js 一执行就补载），100% 符合严格 CSP。 */
+  (function loadFontsCss() {
+    var meta = document.querySelector('meta[name="sy-fonts-css"]');
+    var href = meta ? meta.getAttribute('content') : '';
+    if (!href || document.querySelector('link[rel="stylesheet"][href="' + href + '"]')) return;
+    var link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    document.head.appendChild(link);
+  })();
+
   var ADMIN_STORAGE_KEY = 'blog_admin_logged_in';
 
   /* -------------------------------------------------------------------

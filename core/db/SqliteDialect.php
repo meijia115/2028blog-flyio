@@ -48,6 +48,7 @@ class SqliteDialect extends DbDialect
         $pdo->exec('PRAGMA synchronous = NORMAL');
         $pdo->exec('PRAGMA temp_store = MEMORY');
         $pdo->exec('PRAGMA busy_timeout = 5000');
+        $pdo->exec('PRAGMA cache_size = -8000');
     }
 
     public function quote(string $identifier): string
