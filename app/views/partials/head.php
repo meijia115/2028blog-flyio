@@ -64,8 +64,9 @@ $fontMode = (string) setting('font_mode', 'local');
 <link rel="stylesheet" href="<?= e(asset_url('css/post-edit.min.css')) ?>">
 <?php endif; ?>
 <?php if ($fontMode === 'local'): ?>
-<meta name="sy-fonts-css" content="<?= e(asset_url('fonts/fonts.css')) ?>">
-<noscript><link rel="stylesheet" href="<?= e(asset_url('fonts/fonts.css')) ?>"></noscript>
+<link rel="preload" as="font" type="font/woff2" href="<?= SY_A ?>fonts/ma-shan-zheng-400.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="<?= SY_A ?>fonts/noto-serif-sc-400-p1.woff2" crossorigin>
+<link rel="stylesheet" href="<?= e(asset_url('fonts/fonts.css')) ?>">
 <?php elseif ($fontMode === 'cdn' && setting('font_cdn')): ?>
 <link rel="stylesheet" href="<?= e(setting('font_cdn')) ?>">
 <?php endif; ?>
