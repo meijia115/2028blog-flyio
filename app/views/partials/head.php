@@ -55,7 +55,7 @@ $fontMode = (string) setting('font_mode', 'local');
 <meta name="csrf-token" content="<?= e(session_status() === PHP_SESSION_ACTIVE ? csrf_token() : '') ?>">
 <style>html,body{margin:0;background:#cfc6b5;color:#2c2c2c}a{color:inherit;text-decoration:none}.hidden{display:none}.skip-link{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.tex-paper{background:#f7f1e3}.tex-spine{background:#2c2a29;color:#dcd3b2}@media(max-width:767px){:where(.-translate-x-full){position:fixed;top:0;bottom:0;left:0;width:240px;transform:translateX(-100%)}}</style>
 <?php if (!$isAdminLayout): ?>
-<style>
+<style media="(min-width: 769px)">
 /* 换页视图过渡：开启后，前台页面之间切换（如侧边栏频道链接）由浏览器做平滑处理，
    而不是整页硬切换闪烁；不支持的浏览器会自动忽略，等同于原来的效果，没有兼容风险。 */
 @view-transition { navigation: auto; }
