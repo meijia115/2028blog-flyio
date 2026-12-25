@@ -20,8 +20,8 @@ primary_region = "sin"
 
   [http_service.concurrency]
     type = "requests"
-    hard_limit = 50
-    soft_limit = 35
+    hard_limit = 25
+    soft_limit = 15
 
 [[vm]]
   size = "shared-cpu-1x"

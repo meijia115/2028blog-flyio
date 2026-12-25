@@ -91,7 +91,20 @@ final class App
             Auth::boot();
         }
         if (!$isProbeOrSeo && !$isMediaRoute) {
-            self::selfHeal();
+            $shouldHeal = !$isIndexEntry || !$isReadMethod;
+            if (!$shouldHeal) {
+                $healStamp = SY_DATA . '/tmp/selfheal.ts';
+                $lastHeal = is_file($healStamp) ? (int) @filemtime($healStamp) : 0;
+                if ($lastHeal === 0 || (time() - $lastHeal) >= 3600) {
+                    $shouldHeal = true;
+                }
+            }
+            if ($shouldHeal) {
+                self::selfHeal();
+                if (is_dir(SY_DATA . '/tmp')) {
+                    @touch(SY_DATA . '/tmp/selfheal.ts');
+                }
+            }
         }
         // 后台页面和后台接口只能从 admin.php 进入；前台入口访问后台网址时跳转过去（旧书签也能用）
         if ($isAdminPath && Url::entry() !== 'admin') {
@@ -107,6 +120,9 @@ final class App
             return;
         }
         if (!$isAnonPublicGet) {
+            if ($isIndexEntry && $isReadMethod && !$isAdminPath && !$isApiPath && !$isProbeOrSeo && !$isCron && !$isMediaRoute && !$isDriveAction && !headers_sent()) {
+                header('Cache-Control: private, no-cache');
+            }
             $router->dispatch($method, $path);
             return;
         }
@@ -117,7 +133,8 @@ final class App
 
         $code = http_response_code();
         if (($code === false || $code === 200) && session_status() !== PHP_SESSION_ACTIVE && !headers_sent() && self::isHtmlResponse()) {
-            $etag = '"' . sha1($body) . '"';
+            $stableBody = $cspNonce !== '' ? str_replace($cspNonce, '', $body) : $body;
+            $etag = '"' . sha1($stableBody) . '"';
             header('Cache-Control: public, max-age=60, stale-while-revalidate=300');
             header('ETag: ' . $etag);
             header('Vary: Cookie');

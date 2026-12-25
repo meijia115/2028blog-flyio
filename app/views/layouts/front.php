@@ -17,7 +17,7 @@ include SY_ROOT . '/app/views/partials/head.php';
 <?= $content ?>
 </div>
 <?php View::partial('login-modal'); ?>
-<?= View::section('after') ?>
+<div id="sy-page-after"><?= View::section('after') ?></div>
 <?php include SY_ROOT . '/app/views/partials/scripts.php'; ?>
 </body>
 </html>

@@ -37,7 +37,7 @@ DirectoryIndex index.php
 </IfModule>
 
 <IfModule mod_headers.c>
-  <FilesMatch "\.(woff|svg|png|jpg|jpeg|webp|gif)$">
+  <FilesMatch "\.(woff|svg|png|jpg|jpeg|webp|avif|gif)$">
     Header set Cache-Control "public, max-age=2592000"
   </FilesMatch>
   <FilesMatch "\.(woff2|css|js)$">

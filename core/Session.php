@@ -32,6 +32,7 @@ final class Session
             'httponly' => true,
             'samesite' => 'Lax',
         ]);
+        session_cache_limiter('');
         session_start();
     }
 }

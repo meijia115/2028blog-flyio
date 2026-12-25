@@ -8,7 +8,7 @@
 .album-card:hover::after { transform:rotate(-5deg) translate(-6px,4px) }
 .album-cover-box { background:#eee7d5 }
 .album-year-wrap { container-type:inline-size;margin-bottom:1.5rem }
-.tape { position:absolute;top:-12px;left:50%;transform:translateX(-50%) rotate(-1deg);width:90px;height:28px;background:rgba(220,210,190,0.65);box-shadow:0 1px 2px rgba(44,34,24,0.10);backdrop-filter:blur(1px);z-index:5 }
+.tape { position:absolute;top:-12px;left:50%;transform:translateX(-50%) rotate(-1deg);width:90px;height:28px;background:rgba(220,210,190,0.65);box-shadow:0 1px 2px rgba(44,34,24,0.10);z-index:5 }
 .tape-red { background:rgba(180,100,100,0.5) }
 .tape-blue { background:rgba(100,120,150,0.5) }
 .album-info { text-align:center;margin-top:12px }

@@ -36,7 +36,16 @@ RUN set -eux; \
         echo '    AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css text/javascript application/javascript application/json application/xml image/svg+xml'; \
         echo '</IfModule>'; \
     } > /etc/apache2/conf-available/suiyue-blog.conf; \
-    a2enconf suiyue-blog
+    { \
+        echo '<IfModule mpm_prefork_module>'; \
+        echo '    StartServers             2'; \
+        echo '    MinSpareServers          2'; \
+        echo '    MaxSpareServers          4'; \
+        echo '    MaxRequestWorkers        10'; \
+        echo '    MaxConnectionsPerChild   500'; \
+        echo '</IfModule>'; \
+    } > /etc/apache2/conf-available/suiyue-mpm.conf; \
+    a2enconf suiyue-blog suiyue-mpm
 
 # PHP 运行时与 OPcache 配置（适配 Fly.io 256MB 内存容器）
 RUN { \

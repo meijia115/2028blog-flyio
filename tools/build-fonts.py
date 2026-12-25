@@ -6,7 +6,6 @@
   2. lxgw-wenkai-400-p1/p2/p3.woff2     (3 片，按字频拆分原 lxgw-wenkai-400.woff2)
   3. noto-serif-sc-400-p1/p2/p3.woff2   (3 片，思源宋体 Regular 400)
   4. noto-serif-sc-700-p1/p2/p3.woff2   (3 片，思源宋体 Bold 700)
-  5. noto-serif-sc-900-p1/p2.woff2      (2 片，思源宋体 Black 900)
 
 官方源文件与字频表下载缓存至 /tmp/sy-font-cache/，不污染项目仓库。
 依赖：pip install fonttools brotli
@@ -31,7 +30,6 @@ CACHE_DIR = Path("/tmp/sy-font-cache")
 SOURCES = {
     "NotoSerifSC-Regular.otf": "https://github.com/notofonts/noto-cjk/raw/main/Serif/SubsetOTF/SC/NotoSerifSC-Regular.otf",
     "NotoSerifSC-Bold.otf": "https://github.com/notofonts/noto-cjk/raw/main/Serif/SubsetOTF/SC/NotoSerifSC-Bold.otf",
-    "NotoSerifSC-Black.otf": "https://github.com/notofonts/noto-cjk/raw/main/Serif/SubsetOTF/SC/NotoSerifSC-Black.otf",
     "8105.dict.yaml": "https://raw.githubusercontent.com/iDvel/rime-ice/main/cn_dicts/8105.dict.yaml",
 }
 
@@ -316,7 +314,6 @@ def main() -> int:
 
     # 思源宋体 900 (2 片)
     for idx, cps in enumerate((noto_900_p1, noto_900_p2), start=1):
-        fname = f"noto-serif-sc-900-p{idx}.woff2"
         actual = subset_to_woff2(downloaded["NotoSerifSC-Black.otf"], FONTS_DIR / fname, cps)
         emit_face("Noto Serif SC Web", 900, fname, actual)
 
