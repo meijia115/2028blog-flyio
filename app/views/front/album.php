@@ -71,7 +71,7 @@ View::end(); ?>
           <?php if ($i === 0): ?><div class="tape-corner"></div><?php endif; ?>
           <?php $hasRatio = !empty($ph['width']) && !empty($ph['height']); ?>
           <div class="photo-frame-img sy-img-stage is-loading<?= $hasRatio ? ' has-ratio' : '' ?>"<?= $hasRatio ? ' style="aspect-ratio:' . (int) $ph['width'] . '/' . (int) $ph['height'] . '"' : '' ?>>
-            <img src="<?= e(Album::photoUrl($ph, 'thumb', $isPublicAlbum)) ?>" alt="<?= e($ph['title']) ?>" class="w-full object-cover" loading="lazy" decoding="async" width="<?= $hasRatio ? (int) $ph['width'] : 600 ?>" height="<?= $hasRatio ? (int) $ph['height'] : 450 ?>">
+            <img src="<?= e(Album::photoUrl($ph, 'thumb', $isPublicAlbum)) ?>" alt="<?= e($ph['title']) ?>" class="w-full object-cover" loading="<?= $i < 6 ? 'eager" fetchpriority="high' : 'lazy' ?>" decoding="async" width="<?= $hasRatio ? (int) $ph['width'] : 600 ?>" height="<?= $hasRatio ? (int) $ph['height'] : 450 ?>">
           </div>
           <div class="photo-meta">
             <div class="photo-meta-title" title="<?= e($ph['title'] ?: '无题') ?>"><?= e($ph['title'] ?: '无题') ?></div>

@@ -131,9 +131,9 @@ final class Markdown
                     $alt = e($im[1]);
                     $cap = isset($im[3]) ? trim($im[3]) : '';
                     if ($cap !== '') {
-                        $out[] = '<figure><img src="' . e($src) . '" alt="' . $alt . '" loading="lazy"><figcaption class="image-caption">' . e($cap) . '</figcaption></figure>';
+                        $out[] = '<figure><img src="' . e($src) . '" alt="' . $alt . '" loading="lazy" decoding="async"><figcaption class="image-caption">' . e($cap) . '</figcaption></figure>';
                     } else {
-                        $out[] = '<img src="' . e($src) . '" alt="' . $alt . '" loading="lazy">';
+                        $out[] = '<img src="' . e($src) . '" alt="' . $alt . '" loading="lazy" decoding="async">';
                     }
                     $i++;
                     continue;

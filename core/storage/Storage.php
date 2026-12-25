@@ -182,12 +182,12 @@ final class Storage
         if ($public || $drv instanceof S3Driver) {
             $url = $drv->url($path, $public ? 0 : 600);
             if ($url !== null) {
-                header('Cache-Control: ' . ($public ? 'public, max-age=86400' : 'private, no-store'));
+                header('Cache-Control: ' . ($public ? 'public, max-age=86400' : ($inline ? 'private, max-age=300' : 'private, no-store')));
                 redirect($url, 302);
             }
         }
         if (!$public) {
-            header('Cache-Control: private, no-store');
+            header('Cache-Control: ' . ($inline ? 'private, max-age=3600' : 'private, no-store'));
         }
         $drv->stream($path);
     }
@@ -197,7 +197,7 @@ final class Storage
     {
         self::$inline = $inline;
         $drv = self::driver($storageId);
-        header('Cache-Control: ' . ($public ? 'public, max-age=3600' : 'private, no-store'));
+        header('Cache-Control: ' . ($public ? 'public, max-age=3600' : ($inline ? 'private, max-age=3600' : 'private, no-store')));
         $drv->stream($path);
     }
 

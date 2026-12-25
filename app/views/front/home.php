@@ -53,7 +53,7 @@
   <a href="<?= url('album', ['slug' => $al['slug']]) ?>" class="recent-card recent-album">
     <?php $alExcerpt = (string) (Markdown::excerpt((string) $al['description'], 40) ?: ($al['location'] ?: '')); ?>
     <div class="recent-album-cover">
-      <img src="<?= e(Album::cover($al)) ?>" alt="<?= e($al['title']) ?>" width="640" height="360" loading="lazy" decoding="async">
+      <img src="<?= e(Album::cover($al)) ?>" alt="<?= e($al['title']) ?>" width="640" height="360" loading="eager" fetchpriority="high" decoding="async">
       <div class="recent-album-overlay">
         <div class="card-category"><?= e(Album::formatShort($al)) ?> · <?= e($al['category_name'] ?: module_name('albums')) ?> · 共 <?= (int) ($al['visible_photo_count'] ?? $al['photo_count']) ?> 张</div>
         <h4 title="<?= e($al['title']) ?>"><?= e($al['title']) ?></h4>

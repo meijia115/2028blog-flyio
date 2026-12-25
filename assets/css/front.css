@@ -331,3 +331,13 @@ a.album-card { color: inherit; }
   text-align: center;
 }
 .login-totp-hint.hidden { display: none; }
+
+/* 长列表与大图相册虚拟跳过屏幕外渲染（不改分页逻辑，零开销支撑千篇/百图） */
+.journal-entry {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+.photo-frame {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
+}

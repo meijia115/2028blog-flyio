@@ -24,7 +24,7 @@ final class Image
                     $im->autoOrient();
                     $im->thumbnailImage($max, $max, true);
                     $im->setImageFormat('webp');
-                    $im->setImageCompressionQuality(82);
+                    $im->setImageCompressionQuality(78);
                     $im->stripImage();
                     $im->writeImage($out);
                     $im->clear();
@@ -58,7 +58,7 @@ final class Image
         imagesavealpha($dst, true);
         imagefill($dst, 0, 0, imagecolorallocatealpha($dst, 0, 0, 0, 127));
         imagecopyresampled($dst, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
-        $ok = @imagewebp($dst, $out, 82);
+        $ok = @imagewebp($dst, $out, 78);
         imagedestroy($img);
         imagedestroy($dst);
         if (!$ok || !is_file($out) || (int) @filesize($out) <= 0) {
