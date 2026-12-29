@@ -17,10 +17,15 @@ final class Image
         $type = (int) $info[2];
         $orient = self::orientation($src);
         $out = StoragePath::tempFile('sythumb');
+        if ($w <= 0 || $h <= 0 || $w * $h > self::maxGdPixels()) {
+            @unlink($out);
+            return null;
+        }
         if (extension_loaded('imagick')) {
             try {
-                $im = new Imagick($src . '[0]');
-                if ($im->queryFormats('WEBP')) {
+                if (Imagick::queryFormats('WEBP')) {
+                    $im = new Imagick();
+                    $im->readImage($src . '[0]');
                     $im->autoOrient();
                     $im->thumbnailImage($max, $max, true);
                     $im->setImageFormat('webp');
@@ -30,16 +35,11 @@ final class Image
                     $im->clear();
                     return $out;
                 }
-                $im->clear();
             } catch (Throwable $e) {
                 App::log('Imagick 缩略图失败：' . $e->getMessage());
             }
         }
         if (!extension_loaded('gd') || !function_exists('imagewebp')) {
-            @unlink($out);
-            return null;
-        }
-        if ($w <= 0 || $h <= 0 || $w * $h > self::maxGdPixels()) {
             @unlink($out);
             return null;
         }
@@ -59,8 +59,10 @@ final class Image
         imagefill($dst, 0, 0, imagecolorallocatealpha($dst, 0, 0, 0, 127));
         imagecopyresampled($dst, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
         $ok = @imagewebp($dst, $out, 78);
-        imagedestroy($img);
-        imagedestroy($dst);
+        if (PHP_VERSION_ID < 80000) {
+            imagedestroy($img);
+            imagedestroy($dst);
+        }
         if (!$ok || !is_file($out) || (int) @filesize($out) <= 0) {
             @unlink($out);
             return null;
@@ -95,11 +97,15 @@ final class Image
         $out = StoragePath::tempFile('sywebp');
         $done = false;
 
+        if ($w <= 0 || $h <= 0 || $w * $h > self::maxGdPixels()) {
+            @unlink($out);
+            return null;
+        }
         if (extension_loaded('imagick')) {
             $im = null;
             try {
-                $im = new Imagick();
-                if ($im->queryFormats('WEBP')) {
+                if (Imagick::queryFormats('WEBP')) {
+                    $im = new Imagick();
                     $im->readImage($src);
                     if ($im->getNumberImages() > 1) {
                         $im->clear();
@@ -130,10 +136,6 @@ final class Image
                 @unlink($out);
                 return null;
             }
-            if ($w <= 0 || $h <= 0 || $w * $h > self::maxGdPixels()) {
-                @unlink($out);
-                return null;
-            }
             $img = self::gdCreateFrom($src, $type);
             if (!$img) {
                 @unlink($out);
@@ -142,7 +144,7 @@ final class Image
             self::gdPrepareTrueColorAlpha($img);
             $img = self::gdOrient($img, $orient, $w, $h);
             $done = $img && @imagewebp($img, $out, $quality);
-            if ($img) {
+            if ($img && PHP_VERSION_ID < 80000) {
                 imagedestroy($img);
             }
         }
@@ -312,7 +314,9 @@ final class Image
         $rotate = static function ($im, float $angle) use ($transparent) {
             $rot = @imagerotate($im, $angle, $transparent);
             if ($rot) {
-                imagedestroy($im);
+                if (PHP_VERSION_ID < 80000) {
+                    imagedestroy($im);
+                }
                 imagealphablending($rot, false);
                 imagesavealpha($rot, true);
                 return $rot;

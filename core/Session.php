@@ -9,7 +9,7 @@ final class Session
         if (session_status() === PHP_SESSION_ACTIVE) {
             return;
         }
-        $days = (int) (class_exists('Settings', false) && App::installed() ? Settings::get('session_days', 7) : 7);
+        $days = (int) (class_exists('Settings') && App::installed() ? Settings::get('session_days', 7) : 7);
         $lifetime = $days > 0 ? $days * 86400 : 365 * 86400;
 
         $dir = SY_DATA . '/sessions';
@@ -17,12 +17,13 @@ final class Session
             @mkdir($dir, 0700, true);
         }
         if (is_dir($dir) && is_writable($dir)) {
-            session_save_path($dir);
-            ini_set('session.gc_probability', '1');
-            ini_set('session.gc_divisor', '100');
+            @session_save_path($dir);
+            @ini_set('session.gc_probability', '1');
+            @ini_set('session.gc_divisor', '100');
         }
-        ini_set('session.gc_maxlifetime', (string) $lifetime);
-        ini_set('session.use_strict_mode', '1');
+        @ini_set('session.gc_maxlifetime', (string) $lifetime);
+        @ini_set('session.use_strict_mode', '1');
+        @ini_set('session.use_only_cookies', '1');
 
         session_name('SYSESS');
         session_set_cookie_params([
@@ -33,6 +34,14 @@ final class Session
             'samesite' => 'Lax',
         ]);
         session_cache_limiter('');
-        session_start();
+        @session_start();
+    }
+
+    /** 幂等释放会话文件锁，供慢 I/O、远程请求与流媒体下载前调用 */
+    public static function release(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            @session_write_close();
+        }
     }
 }

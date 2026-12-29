@@ -52,7 +52,7 @@ final class Settings
             'backup_frequency'   => 'daily',
             'backup_time'        => '03:00',
             'backup_keep'        => '7',
-            'backup_with_config' => '1',
+            'backup_with_config' => '0',
             'backup_with_local'  => '0',
             'backup_remote_path' => '',
             'backup_last_at'     => '',
@@ -201,11 +201,11 @@ final class Settings
     public static function set(string $key, $value): void
     {
         $value = is_scalar($value) || $value === null ? (string) $value : json_encode($value, JSON_UNESCAPED_UNICODE);
-        $exists = DB::val('SELECT COUNT(*) FROM ' . DB::t('settings') . ' WHERE name = ?', [$key]);
-        if ((int) $exists > 0) {
-            DB::update('settings', ['value' => $value], 'name = ?', [$key]);
+        $table = DB::t('settings');
+        if (DB::driver() === 'sqlite') {
+            DB::q("INSERT INTO {$table} (\"name\", \"value\") VALUES (?, ?) ON CONFLICT(\"name\") DO UPDATE SET \"value\" = excluded.\"value\"", [$key, $value]);
         } else {
-            DB::insert('settings', ['name' => $key, 'value' => $value]);
+            DB::q("INSERT INTO {$table} (`name`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)", [$key, $value]);
         }
         if (self::$cache !== null) {
             self::$cache[$key] = $value;

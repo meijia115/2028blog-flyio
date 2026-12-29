@@ -48,6 +48,8 @@ final class SettingsController
                 'copyright'      => ['str', 0, 100],
                 'site_seal_text' => ['str', 0, 1],
                 'epigraph'       => ['str', 0, 2000],
+                'font_mode'      => ['enum', ['local', 'cdn']],
+                'font_cdn'       => ['str', 0, 300],
                 'drive_lyrics_api_enabled' => ['enum', ['0', '1']],
             ],
             'modules' => [
@@ -154,7 +156,7 @@ final class SettingsController
             $tokens = array_values(array_filter(preg_split('/[\s,;]+/', $changes['trusted_proxies']) ?: [], 'strlen'));
             foreach ($tokens as $tk) {
                 if ($tk === '*') {
-                    continue;
+                    Api::fail('出于安全考虑，不允许将 trusted_proxies 设为 *，请填写具体的反代 IP 或 CIDR 网段');
                 }
                 if (strpos($tk, '/') !== false) {
                     list($net, $bits) = explode('/', $tk, 2);
@@ -245,6 +247,22 @@ final class SettingsController
                 Api::fail('使用 Cloudflare Workers AI 原生接口时请填写 Account ID');
             }
         }
+        if (isset($changes['font_cdn'])) {
+            $fc = rtrim(trim($changes['font_cdn']), '/');
+            if ($fc !== '') {
+                $okUrl = preg_match('#^https://#i', $fc) && filter_var($fc, FILTER_VALIDATE_URL) !== false;
+                $p = $okUrl ? parse_url($fc) : null;
+                if (!$okUrl || empty($p['host']) || isset($p['user']) || isset($p['pass'])) {
+                    Api::fail('外部字体库地址需为合法的 https:// 地址（如 https://static.example.com/fonts 或 https://static.example.com/fonts/fonts.css）');
+                }
+            }
+            $changes['font_cdn'] = $fc;
+        }
+        $nextFontMode = $changes['font_mode'] ?? Settings::get('font_mode', 'local');
+        $nextFontCdn = array_key_exists('font_cdn', $changes) ? $changes['font_cdn'] : (string) Settings::get('font_cdn', '');
+        if ($nextFontMode === 'cdn' && trim($nextFontCdn) === '') {
+            Api::fail('选择「R2 / 外部字体库」前请填写公开的 HTTPS 地址');
+        }
         $prevRewrite = (string) setting('url_rewrite', '0');
         $rewriteChanged = isset($changes['url_rewrite']) && $changes['url_rewrite'] !== $prevRewrite;
         // 开启伪静态前先检测，检测不通过不开启，避免网站打不开
@@ -302,7 +320,7 @@ final class SettingsController
         if ($urlErr !== null) {
             Api::fail($urlErr);
         }
-        session_write_close();
+        Session::release();
         @set_time_limit(50);
         $res = AiClient::test($cfg);
         if (!$res['ok']) {
@@ -326,7 +344,7 @@ final class SettingsController
         if ($urlErr !== null) {
             Api::fail($urlErr);
         }
-        session_write_close();
+        Session::release();
         @set_time_limit(25);
         $res = AiClient::listModels($cfg);
         if (!$res['ok']) {
@@ -369,9 +387,7 @@ final class SettingsController
             Api::fail('绑定会话已过期，请重新点击「生成绑定二维码」');
         }
         $user = DB::one('SELECT * FROM ' . DB::t('users') . ' WHERE id = ?', [Auth::id()]);
-        if (!$user || !password_verify($pwd, (string) $user['password_hash'])) {
-            Api::fail('当前密码不正确');
-        }
+        self::verifyAdminPasswordOrFail($user, $pwd);
         $secret = (string) $pending['secret'];
         if (!Totp::verify($secret, $code, 1)) {
             Api::fail('6 位动态验证码不正确，请核对手机时间后重试');
@@ -395,9 +411,7 @@ final class SettingsController
         $pwd = (string) ($_POST['password'] ?? '');
         $code = trim((string) ($_POST['code'] ?? ''));
         $user = DB::one('SELECT * FROM ' . DB::t('users') . ' WHERE id = ?', [Auth::id()]);
-        if (!$user || !password_verify($pwd, (string) $user['password_hash'])) {
-            Api::fail('当前密码不正确');
-        }
+        self::verifyAdminPasswordOrFail($user, $pwd);
         if (!empty($user['totp_enabled']) && !empty($user['totp_secret'])) {
             $secretPlain = Secret::decrypt((string) $user['totp_secret']);
             $ok = $secretPlain !== '' && Totp::verify($secretPlain, $code, 1);
@@ -426,9 +440,7 @@ final class SettingsController
         $pwd = (string) ($_POST['password'] ?? '');
         $code = trim((string) ($_POST['code'] ?? ''));
         $user = DB::one('SELECT * FROM ' . DB::t('users') . ' WHERE id = ?', [Auth::id()]);
-        if (!$user || !password_verify($pwd, (string) $user['password_hash'])) {
-            Api::fail('当前密码不正确');
-        }
+        self::verifyAdminPasswordOrFail($user, $pwd);
         if (empty($user['totp_enabled']) || empty($user['totp_secret'])) {
             Api::fail('尚未启用双因素认证');
         }
@@ -470,9 +482,7 @@ final class SettingsController
         $new = (string) ($_POST['new'] ?? '');
         $confirm = (string) ($_POST['confirm'] ?? '');
         $user = DB::one('SELECT * FROM ' . DB::t('users') . ' WHERE id = ?', [Auth::id()]);
-        if (!$user || !password_verify($cur, (string) $user['password_hash'])) {
-            Api::fail('当前密码不正确');
-        }
+        self::verifyAdminPasswordOrFail($user, $cur);
         if (mb_strlen($new, 'UTF-8') < 8) {
             Api::fail('新密码至少 8 位');
         }
@@ -486,10 +496,77 @@ final class SettingsController
             App::log('清理活跃会话表失败：' . $e->getMessage());
         }
         Auth::logout();
-        foreach (glob(SY_DATA . '/sessions/sess_*') ?: [] as $sf) {
-            @unlink($sf);
-        }
         Api::ok(['url' => url('home', [], 'login=1')], '密码已修改，请用新密码重新登录');
+    }
+
+    /** 管理员敏感操作密码校验（带失败限流，防窃取会话后的暴力猜密） */
+    private static function verifyAdminPasswordOrFail(?array $user, string $pwd): void
+    {
+        $ipKey = Access::attemptKey('sec');
+        $since = gmdate('Y-m-d H:i:s', time() - Auth::LOCK_SECONDS);
+        $res = DB::tx(function () use ($ipKey, $since, $user, $pwd) {
+            $fails = (int) DB::val('SELECT COUNT(*) FROM ' . DB::t('login_attempts') . ' WHERE ip = ? AND created_at > ?', [$ipKey, $since]);
+            if ($fails >= 10) {
+                return 'limit';
+            }
+            if (!$user || !password_verify($pwd, (string) $user['password_hash'])) {
+                DB::insert('login_attempts', ['ip' => $ipKey, 'created_at' => now()]);
+                return 'bad';
+            }
+            DB::delete('login_attempts', 'ip = ?', [$ipKey]);
+            return 'ok';
+        });
+        if ($res === 'limit') {
+            Api::fail('密码尝试次数过多，请 15 分钟后再试', 429);
+        }
+        if ($res !== 'ok') {
+            Api::fail('当前密码不正确', 401);
+        }
+    }
+
+    /** 检测 R2 / 外部字体库（fonts.css + 首个 woff2 的 CORS / MIME / 连通性） */
+    public static function fontTest(): void
+    {
+        Api::admin();
+        Session::release();
+        $raw = rtrim(trim((string) ($_POST['font_cdn'] ?? '')), '/');
+        if ($raw === '' || !preg_match('#^https://#i', $raw) || filter_var($raw, FILTER_VALIDATE_URL) === false) {
+            Api::fail('请填写合法的 https:// 字体库地址（例如 https://static.example.com/fonts）');
+        }
+        $cssUrl = preg_match('/\.css(?:[?#]|$)/i', $raw) ? $raw : ($raw . '/fonts.css');
+        $r = Http::getFollowRedirects($cssUrl, ['Accept' => 'text/css,*/*;q=0.5'], 256 * 1024, 8, 3);
+        if ($r['status'] < 200 || $r['status'] >= 300 || trim($r['body']) === '') {
+            Api::fail('无法读取 ' . $cssUrl . '（HTTP ' . $r['status'] . ($r['error'] !== '' ? '，' . $r['error'] : '') . '），请检查桶是否已绑定自定义域名且已公开可读');
+        }
+        if (stripos($r['body'], '@font-face') === false) {
+            Api::fail('已连上 ' . $cssUrl . '，但内容不包含 @font-face 规则，请确认上传的是 assets/fonts/ 目录');
+        }
+        $warnings = [];
+        $cssAcao = trim((string) ($r['headers']['access-control-allow-origin'] ?? ''));
+        if (preg_match('/url\(\s*["\']?([^"\')\s]+\.woff2[^"\')\s]*)["\']?\s*\)/i', $r['body'], $wm)) {
+            $sampleWoff = Http::resolveRelativeUrl($r['url'] !== '' ? $r['url'] : $cssUrl, $wm[1]);
+            if ($sampleWoff !== '') {
+                $wr = Http::getFollowRedirects($sampleWoff, ['Accept' => '*/*', 'Origin' => Seo::origin()], 16384, 8, 3);
+                $woffAcao = trim((string) ($wr['headers']['access-control-allow-origin'] ?? ''));
+                $woffCt = strtolower((string) ($wr['headers']['content-type'] ?? ''));
+                if ($wr['status'] < 200 || $wr['status'] >= 300) {
+                    $warnings[] = '样本字体 ' . basename((string) parse_url($sampleWoff, PHP_URL_PATH)) . ' 读取失败（HTTP ' . $wr['status'] . '）';
+                } else {
+                    if ($woffAcao === '') {
+                        $warnings[] = '缺少 Access-Control-Allow-Origin 跨域响应头（CORS），浏览器会拒载字体，请在 R2 配置 CORS 规则';
+                    }
+                    if ($woffCt !== '' && strpos($woffCt, 'font') === false && strpos($woffCt, 'octet-stream') === false) {
+                        $warnings[] = '字体 Content-Type 为 ' . $woffCt . '，建议设为 font/woff2';
+                    }
+                }
+            }
+        } elseif ($cssAcao === '') {
+            $warnings[] = '未检测到 Access-Control-Allow-Origin 头，建议为 R2 存储桶配置 CORS 规则';
+        }
+        if ($warnings) {
+            Api::ok(['warnings' => $warnings, 'css_url' => $cssUrl], 'fonts.css 可访问，但发现需注意项：' . implode('；', $warnings));
+        }
+        Api::ok(['css_url' => $cssUrl], '检测通过！fonts.css 与样本字体可正常读取且已含 CORS 跨域头。');
     }
 
     private static function label(string $key): string
@@ -507,6 +584,7 @@ final class SettingsController
             'nav_sub_nav' => '导航页英文副标题', 'nav_sub_archive' => '归档页英文副标题', 'nav_sub_guestbook' => '留言页英文副标题',
             'nav_sub_todo' => '待办页英文副标题',
             'ai_enabled' => 'AI 助手开关', 'ai_provider' => 'AI 服务商', 'ai_base_url' => 'AI Base URL',
+            'font_mode' => '字体资源来源', 'font_cdn' => '外部字体库地址',
             'ai_account_id' => 'Cloudflare Account ID', 'ai_model' => 'AI 模型名称', 'ai_api_key_enc' => 'AI API Key',
             'drive_lyrics_api_enabled' => '网盘联网歌词',
             'module_albums_enabled'    => '相册模块开关',

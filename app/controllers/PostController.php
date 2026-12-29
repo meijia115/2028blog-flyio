@@ -166,17 +166,123 @@ final class PostController
 
     public static function archive(): void
     {
-        $posts = Post::archive();
-        $albums = Album::archive();
-        $years = [];
-        $yearStats = [];
+        $includeAlbums = is_admin() || module_enabled('albums');
+        $today = date('Y-m-d');
 
-        foreach ($posts as $r) {
+        // 异步按年懒加载接口（兼容默认参数网址与伪静态网址）
+        if (($_GET['format'] ?? '') === 'json' && isset($_GET['year'])) {
+            $reqYear = (int) $_GET['year'];
+            if ($reqYear < 1900 || $reqYear > 2200) {
+                Api::fail('无效年份', 400);
+            }
+            list($days, $stat) = self::loadArchiveYear($reqYear, $includeAlbums);
+            ob_start();
+            if ($days) {
+                View::partial('archive-year', [
+                    'year'  => $reqYear,
+                    'days'  => $days,
+                    'stat'  => $stat,
+                    'today' => $today,
+                ]);
+            }
+            $html = (string) ob_get_clean();
+            if (!is_admin() && !headers_sent()) {
+                header('Cache-Control: public, max-age=300');
+            }
+            json_out([
+                'ok'    => true,
+                'year'  => $reqYear,
+                'html'  => $html,
+                'count' => (int) ($stat['posts'] + $stat['albums']),
+                'stat'  => $stat,
+            ]);
+        }
+
+        // 仅拉取轻量时间列统计年份索引与总量（30 年 9000 条也仅占 < 100 KB）
+        $yearStats = [];
+        $totalPosts = 0;
+        $totalAlbums = 0;
+
+        list($pw, $pp) = Post::visibleWhere('p');
+        foreach (DB::all('SELECT p.published_at FROM ' . DB::t('posts') . ' p WHERE ' . $pw, $pp) as $r) {
             $dt = Time::local($r['published_at']);
             if (!$dt) {
                 continue;
             }
             $y = (int) $dt->format('Y');
+            if (!isset($yearStats[$y])) {
+                $yearStats[$y] = ['posts' => 0, 'albums' => 0];
+            }
+            $yearStats[$y]['posts']++;
+            $totalPosts++;
+        }
+
+        if ($includeAlbums) {
+            $aw = 'a.visible_photo_count > 0' . (is_admin() ? '' : " AND a.visibility <> 'private'");
+            foreach (DB::all('SELECT a.album_date, a.created_at FROM ' . DB::t('albums') . ' a WHERE ' . $aw) as $a) {
+                $di = Album::dateInfo($a);
+                $y = (int) $di['year'];
+                if ($y <= 0 || (int) $di['month'] <= 0) {
+                    continue;
+                }
+                if (!isset($yearStats[$y])) {
+                    $yearStats[$y] = ['posts' => 0, 'albums' => 0];
+                }
+                $yearStats[$y]['albums']++;
+                $totalAlbums++;
+            }
+        }
+
+        krsort($yearStats, SORT_NUMERIC);
+        $yearKeys = array_keys($yearStats);
+        $firstYear = $yearKeys ? (int) $yearKeys[0] : 0;
+        $firstDays = [];
+        $firstStat = ['posts' => 0, 'albums' => 0];
+        if ($firstYear > 0) {
+            list($firstDays, $firstStat) = self::loadArchiveYear($firstYear, $includeAlbums);
+        }
+
+        View::render('front/archive', [
+            'title'       => View::title(module_name('archive')),
+            'page'        => 'archive',
+            'active'      => 'archive',
+            'meta'        => self::meta('archive'),
+            'yearKeys'    => $yearKeys,
+            'yearStats'   => $yearStats,
+            'firstYear'   => $firstYear,
+            'firstDays'   => $firstDays,
+            'firstStat'   => $firstStat,
+            'totalPosts'  => $totalPosts,
+            'totalAlbums' => $totalAlbums,
+            'today'       => $today,
+        ], 'front');
+    }
+
+    /** 按单一公历年份加载归档条目（UTC ±1 天宽窗口命中索引，再按站点时区精确过滤） */
+    private static function loadArchiveYear(int $targetYear, bool $includeAlbums): array
+    {
+        $tzUtc = new DateTimeZone('UTC');
+        $utcFrom = (new DateTimeImmutable(sprintf('%04d-01-01 00:00:00', $targetYear), $tzUtc))->modify('-1 day')->format('Y-m-d H:i:s');
+        $utcTo = (new DateTimeImmutable(sprintf('%04d-12-31 23:59:59', $targetYear), $tzUtc))->modify('+1 day')->format('Y-m-d H:i:s');
+        list($pw, $pp) = Post::visibleWhere('p');
+        $pp[] = $utcFrom;
+        $pp[] = $utcTo;
+        $posts = DB::all(
+            'SELECT p.id, p.title, p.visibility, p.published_at, p.category_id, c.name AS category_name'
+            . ' FROM ' . DB::t('posts') . ' p'
+            . ' LEFT JOIN ' . DB::t('categories') . ' c ON c.id = p.category_id'
+            . " WHERE {$pw} AND p.published_at >= ? AND p.published_at <= ?"
+            . ' ORDER BY p.published_at DESC, p.id DESC',
+            $pp
+        );
+
+        $days = [];
+        $stat = ['posts' => 0, 'albums' => 0];
+        foreach ($posts as $r) {
+            $dt = Time::local($r['published_at']);
+            if (!$dt || (int) $dt->format('Y') !== $targetYear) {
+                continue;
+            }
             $mon = (int) $dt->format('n');
             $day = (int) $dt->format('j');
             $key = sprintf('%02d-%02d', $mon, $day);
@@ -185,77 +291,66 @@ final class PostController
             $r['_time'] = $dt->format('H:i');
             $r['_has_time'] = true;
             $r['_ts'] = $dt->getTimestamp();
-            $years[$y][$key]['type'] = 'dated';
-            $years[$y][$key]['month'] = $mon;
-            $years[$y][$key]['day'] = $day;
-            $years[$y][$key]['items'][] = $r;
-            if (!isset($yearStats[$y])) {
-                $yearStats[$y] = ['posts' => 0, 'albums' => 0];
-            }
-            $yearStats[$y]['posts']++;
+            $days[$key]['type'] = 'dated';
+            $days[$key]['month'] = $mon;
+            $days[$key]['day'] = $day;
+            $days[$key]['items'][] = $r;
+            $stat['posts']++;
         }
 
-        foreach ($albums as $a) {
-            $di = Album::dateInfo($a);
-            $y = (int) $di['year'];
-            $mon = (int) $di['month'];
-            if ($y <= 0 || $mon <= 0) {
-                continue;
-            }
-            $hasDay = !empty($di['has_day']);
-            $day = $hasDay ? (int) $di['day'] : 0;
-            $key = sprintf('%02d-%02d', $mon, $day);
-            $a['_type'] = 'album';
-            $a['_hour'] = (int) $di['hour'];
-            $a['_time'] = (string) $di['time'];
-            $a['_has_time'] = !empty($di['has_time']);
-            $a['_ts'] = (int) $di['ts'];
-            $years[$y][$key]['type'] = $hasDay ? 'dated' : 'month_only';
-            $years[$y][$key]['month'] = $mon;
-            $years[$y][$key]['day'] = $day;
-            $years[$y][$key]['items'][] = $a;
-            if (!isset($yearStats[$y])) {
-                $yearStats[$y] = ['posts' => 0, 'albums' => 0];
-            }
-            $yearStats[$y]['albums']++;
-        }
-
-        krsort($years, SORT_NUMERIC);
-        foreach ($years as $y => &$days) {
-            krsort($days, SORT_STRING);
-            foreach ($days as &$grp) {
-                if (count($grp['items']) > 1) {
-                    usort($grp['items'], static function (array $x, array $y): int {
-                        $cmp = ($y['_ts'] ?? 0) <=> ($x['_ts'] ?? 0);
-                        return $cmp !== 0 ? $cmp : ((int) ($y['id'] ?? 0) <=> (int) ($x['id'] ?? 0));
-                    });
+        if ($includeAlbums) {
+            $aw = 'a.visible_photo_count > 0' . (is_admin() ? '' : " AND a.visibility <> 'private'");
+            $yStr = sprintf('%04d', $targetYear);
+            $albums = DB::all(
+                'SELECT a.id, a.slug, a.title, a.album_date, a.visible_photo_count AS photo_count, a.visibility, a.sort, a.created_at'
+                . ' FROM ' . DB::t('albums') . ' a'
+                . " WHERE {$aw} AND (a.album_date LIKE ? OR a.album_date LIKE ? OR ((a.album_date IS NULL OR a.album_date = '') AND a.created_at >= ? AND a.created_at <= ?))"
+                . ' ORDER BY a.album_date DESC, a.sort ASC, a.id DESC',
+                [$yStr . '%', sprintf('%04d', $targetYear - 1) . '-12-31%', $utcFrom, $utcTo]
+            );
+            foreach ($albums as $a) {
+                $di = Album::dateInfo($a);
+                if ((int) $di['year'] !== $targetYear || (int) $di['month'] <= 0) {
+                    continue;
                 }
-                if (($grp['type'] ?? 'dated') === 'dated') {
-                    $mon = (int) $grp['month'];
-                    $day = (int) $grp['day'];
-                    $solarStr = sprintf('%04d-%02d-%02d', (int) $y, $mon, $day);
-                    $solarDt = DateTime::createFromFormat('!Y-n-j', ((int) $y) . '-' . $mon . '-' . $day) ?: null;
-                    $lunarParts = Lunar::monthDayParts($solarDt);
-                    $grp['solar_date'] = $solarStr;
-                    $grp['lunar_day'] = $lunarParts ? $lunarParts['day'] : CnDate::day($day);
-                    $grp['lunar_month'] = $lunarParts ? $lunarParts['month'] : CnDate::month($mon);
-                }
+                $hasDay = !empty($di['has_day']);
+                $mon = (int) $di['month'];
+                $day = $hasDay ? (int) $di['day'] : 0;
+                $key = sprintf('%02d-%02d', $mon, $day);
+                $a['_type'] = 'album';
+                $a['_hour'] = (int) $di['hour'];
+                $a['_time'] = (string) $di['time'];
+                $a['_has_time'] = !empty($di['has_time']);
+                $a['_ts'] = (int) $di['ts'];
+                $days[$key]['type'] = $hasDay ? 'dated' : 'month_only';
+                $days[$key]['month'] = $mon;
+                $days[$key]['day'] = $day;
+                $days[$key]['items'][] = $a;
+                $stat['albums']++;
             }
-            unset($grp);
         }
-        unset($days);
 
-        View::render('front/archive', [
-            'title'       => View::title(module_name('archive')),
-            'page'        => 'archive',
-            'active'      => 'archive',
-            'meta'        => self::meta('archive'),
-            'years'       => $years,
-            'yearStats'   => $yearStats,
-            'totalPosts'  => count($posts),
-            'totalAlbums' => count($albums),
-            'today'       => date('Y-m-d'),
-        ], 'front');
+        krsort($days, SORT_STRING);
+        foreach ($days as &$grp) {
+            if (count($grp['items']) > 1) {
+                usort($grp['items'], static function (array $x, array $y): int {
+                    $cmp = ($y['_ts'] ?? 0) <=> ($x['_ts'] ?? 0);
+                    return $cmp !== 0 ? $cmp : ((int) ($y['id'] ?? 0) <=> (int) ($x['id'] ?? 0));
+                });
+            }
+            if (($grp['type'] ?? 'dated') === 'dated') {
+                $mon = (int) $grp['month'];
+                $day = (int) $grp['day'];
+                $solarStr = sprintf('%04d-%02d-%02d', $targetYear, $mon, $day);
+                $solarDt = DateTime::createFromFormat('!Y-n-j', $targetYear . '-' . $mon . '-' . $day) ?: null;
+                $lunarParts = Lunar::monthDayParts($solarDt);
+                $grp['solar_date'] = $solarStr;
+                $grp['lunar_day'] = $lunarParts ? $lunarParts['day'] : CnDate::day($day);
+                $grp['lunar_month'] = $lunarParts ? $lunarParts['month'] : CnDate::month($mon);
+            }
+        }
+        unset($grp);
+        return [$days, $stat];
     }
 
     /** 加密文章解锁：校验通过后在会话中记住 */
@@ -269,15 +364,25 @@ final class PostController
         // 复用登录失败计数，防止暴力猜测文章密码
         $ipKey = Access::attemptKey('post');
         $since = gmdate('Y-m-d H:i:s', time() - Auth::LOCK_SECONDS);
-        $fails = (int) DB::val('SELECT COUNT(*) FROM ' . DB::t('login_attempts') . ' WHERE ip = ? AND created_at > ?', [$ipKey, $since]);
-        if ($fails >= 10) {
-            Api::fail('尝试次数过多，请 15 分钟后再试', 200);
+        $pw = (string) ($_POST['password'] ?? '');
+        $res = DB::tx(function () use ($ipKey, $since, $post, $pw) {
+            $fails = (int) DB::val('SELECT COUNT(*) FROM ' . DB::t('login_attempts') . ' WHERE ip = ? AND created_at > ?', [$ipKey, $since]);
+            if ($fails >= 10) {
+                return 'limit';
+            }
+            if (!Post::unlock($post, $pw)) {
+                DB::insert('login_attempts', ['ip' => $ipKey, 'created_at' => now()]);
+                return 'bad';
+            }
+            DB::delete('login_attempts', 'ip = ?', [$ipKey]);
+            return 'ok';
+        });
+        if ($res === 'limit') {
+            Api::fail('尝试次数过多，请 15 分钟后再试', 429);
         }
-        if (!Post::unlock($post, (string) ($_POST['password'] ?? ''))) {
-            DB::insert('login_attempts', ['ip' => $ipKey, 'created_at' => now()]);
-            Api::fail('口令错误，请重新输入', 200);
+        if ($res !== 'ok') {
+            Api::fail('口令错误，请重新输入', 401);
         }
-        DB::delete('login_attempts', 'ip = ?', [$ipKey]);
         Api::ok(['url' => url('post', ['id' => $post['id']])], '启封成功');
     }
 }

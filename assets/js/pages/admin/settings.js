@@ -308,6 +308,12 @@ function syncAccordionMeta(acc) {
     if (mTz && tzEl && tfEl) {
       mTz.textContent = tzEl.value + ' · ' + (tfEl.value === 'h:i A' ? '12h' : '24h');
     }
+  } else if (id === 'basic-font-details') {
+    var fmChecked = acc.querySelector('input[name="font_mode"]:checked');
+    var mFm = document.getElementById('meta-font-mode');
+    if (mFm && fmChecked) {
+      mFm.textContent = fmChecked.value === 'cdn' ? '外部字体库（R2 / CDN）' : '本机直出（推荐）';
+    }
   } else if (id === 'basic-drive-details') {
     var lyrEl = document.getElementById('setting-drive-lyrics');
     var mLyr = document.getElementById('meta-drive-lyrics');
@@ -451,6 +457,31 @@ function collectAiFormData(includeModel) {
     data.model = (form.ai_model && form.ai_model.value.trim()) || '';
   }
   return data;
+}
+
+function testFontCdn(btn) {
+  var inp = document.getElementById('setting-font-cdn');
+  var box = document.getElementById('font-test-result');
+  var val = inp ? String(inp.value || '').trim() : '';
+  if (!val) {
+    showToast('请先填写外部字体库 HTTPS 地址', 'err');
+    if (inp) inp.focus();
+    return;
+  }
+  if (!SY.api || !SY.api.settingsFontTest) return;
+  var oldHtml = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="ph ph-spinner animate-spin"></i> 检测中...'; }
+  apiPost(SY.api.settingsFontTest, { font_cdn: val }).then(function (res) {
+    if (btn) { btn.disabled = false; btn.innerHTML = oldHtml; }
+    var ok = !!(res && res.ok);
+    var hasWarn = ok && Array.isArray(res.warnings) && res.warnings.length > 0;
+    if (box) {
+      box.classList.remove('hidden');
+      box.style.color = !ok ? '#a93226' : (hasWarn ? '#8d6516' : '#4a6b65');
+      box.textContent = (res && res.msg) || (ok ? '检测通过' : '检测失败');
+    }
+    showToast((res && res.msg) || (ok ? '检测通过' : '检测失败'), ok && !hasWarn ? 2800 : 4500, ok ? '' : 'err');
+  });
 }
 
 function testAiConnection(btn) {
@@ -998,6 +1029,7 @@ if (window.SYAdmin) {
       'settings-jump-backup-storage': function () { jumpToBackupStorage(); },
       'settings-open-path-browser': function (el) { openPathBrowser(el.dataset.biz); },
       'settings-reset-nav-labels': function () { resetNavLabels(); },
+      'settings-font-test': function (el) { testFontCdn(el); },
       'settings-toggle-secret': function (el) { toggleSecretField(el); },
       'settings-fetch-ai-models': function (el) { fetchAiModels(el); },
       'settings-test-ai': function (el) { testAiConnection(el); },

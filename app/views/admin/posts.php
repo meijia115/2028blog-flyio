@@ -23,7 +23,7 @@ $visFilter = (string) ($visFilter ?? '');
 $hasFilter = $catParam !== '' || $statusFilter !== '' || $visFilter !== '' || $q !== '';
 View::start('after'); ?>
 <!-- 新增 / 编辑文章分类弹窗 -->
-<div class="modal-overlay" id="category-modal">
+<div class="modal-overlay" id="category-modal" role="dialog" aria-modal="true">
   <div class="modal-content max-w-[520px]">
     <div class="modal-head">
       <h3 id="cat-modal-title">新增文章分类</h3>
@@ -48,7 +48,7 @@ View::start('after'); ?>
   </div>
 </div>
 <!-- 批量移动分类弹窗 -->
-<div class="modal-overlay" id="move-modal">
+<div class="modal-overlay" id="move-modal" role="dialog" aria-modal="true">
   <div class="modal-content max-w-[520px]">
     <div class="modal-head">
       <h3>批量移动分类</h3>
@@ -67,7 +67,7 @@ View::start('after'); ?>
   </div>
 </div>
 <!-- 文章附件弹窗（接入真实附件接口：列表 / 上传 / 删除） -->
-<div class="modal-overlay" id="files-modal">
+<div class="modal-overlay" id="files-modal" role="dialog" aria-modal="true">
   <div class="modal-content">
     <div class="modal-head">
       <div><h3>文章附件</h3><p class="modal-head-sub" id="files-post-title"></p></div>
@@ -134,7 +134,7 @@ View::start('after'); ?>
       <div class="admin-toolbar-actions">
         <div class="admin-search-box">
           <i class="ph ph-magnifying-glass"></i>
-          <input type="search" name="q" value="<?= e($q) ?>" placeholder="搜索文章..." class="form-input admin-search-input" maxlength="50" onsearch="if(!this.value && this.defaultValue) this.form.submit()">
+          <input type="search" name="q" value="<?= e($q) ?>" placeholder="搜索文章..." class="form-input admin-search-input" maxlength="50">
         </div>
         <?php if ($hasFilter): ?><a href="<?= url('admin/posts') ?>" class="btn admin-reset-btn"><i class="ph ph-arrow-counter-clockwise"></i> 重置</a><?php endif; ?>
       </div>
@@ -162,7 +162,7 @@ View::start('after'); ?>
         <tr>
           <td class="col-chk"><input type="checkbox" value="<?= (int) $p['id'] ?>"></td>
           <td class="text-center col-pin"><button type="button" class="pin-btn<?= $p['is_pinned'] ? ' active' : '' ?>" title="<?= $p['is_pinned'] ? '已置顶（点击取消）' : '点击置顶' ?>" data-action="posts-toggle-pin" data-id="<?= (int) $p['id'] ?>"><i class="ph ph-push-pin"></i></button></td>
-          <td class="col-title"><a class="admin-title-link" href="<?= url('post', ['id' => $p['id']]) ?>" target="_blank"><?= e($p['title']) ?></a></td>
+          <td class="col-title"><a class="admin-title-link" href="<?= url('post', ['id' => $p['id']]) ?>" target="_blank" rel="noopener noreferrer"><?= e($p['title']) ?></a></td>
           <td class="col-cat"><span class="tag tag-red"><?= e($p['category_name'] ?: '未分类') ?></span></td>
           <td class="whitespace-nowrap col-date"><?= e(Time::date($p['published_at'])) ?></td>
           <td class="whitespace-nowrap col-perm"><span class="perm-badge <?= $v[0] ?>"><i class="ph <?= $v[1] ?>"></i> <?= $v[2] ?></span></td>

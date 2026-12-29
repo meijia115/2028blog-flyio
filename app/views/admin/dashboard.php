@@ -185,7 +185,7 @@ $storageSummary = count($storages) > 2
   <?php if (!empty($health) && is_array($health)): ?>
   <section class="admin-panel mt-6">
     <div class="admin-section-head mb-3">
-      <div class="admin-section-title"><i class="ph ph-heartbeat mr-1 text-[#8b3a3a]"></i> 系统健康巡检</div>
+      <div class="admin-section-title"><i class="ph ph-gauge mr-1 text-[#8b3a3a]"></i> 系统健康巡检</div>
       <a href="<?= url('admin/settings', [], 'tab=security') ?>" class="text-xs text-[#8b3a3a] hover:underline font-hand">安全基线设置 →</a>
     </div>
     <div class="health-grid">

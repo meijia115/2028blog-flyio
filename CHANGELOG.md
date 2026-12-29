@@ -1,5 +1,26 @@
 # 更新记录
 
+## v1.2.20（深度审计整改、R2 字体切换与 30 年规模优化）
+- **导航图标抓取全面修复**：
+  - `core/storage/Http.php` 与 `app/controllers/NavController.php` 支持受控重定向（解决 `alwaysdata` 等站点 301/302 跳转导致抓不到图标）、保留路径探针、`<base href>` 与相对路径补全、SVG 安全净化、ICO 魔数识别、超大图 GD 压缩至 64×64 PNG；后台新增手动上传站点图标兜底。
+  - 修复 6 个缺失的 Phosphor 图标引用（`ph-toggle-right`、`ph-shield-star`、`ph-qr-code`、`ph-shield-slash`、`ph-devices`、`ph-heartbeat`）。
+- **无 Nonce 严格 CSP 与 R2 外部字体库切换**：
+  - 将前后台配置变量与网盘/导航交互脚本外置为 `<script type="application/json">` 与 `core.js` 公共逻辑，彻底移除页面内联 `<script>` 与 Nonce（解决 `304 Not Modified` 缓存冲突并支持 CDN 缓存 HTML）。
+  - 后台「系统设置 → 基础设置」新增「字体资源来源（本机直出 / R2 外部字体库）」切换与「检测连通性」接口（默认本机直出，保留全部三套自定义字体）；`assets/fonts/fonts.css` 由 `font-display: block` 调整为 `fallback`；`README.md` 补充小白版 R2 配置教程与双档字体分片说明。
+- **安全性加固**：
+  - 加固 SSRF（IPv6 过渡段拦截、移除 `CURLOPT_RESOLVE` 绕过）、上传高危扩展名与 `.htaccess`/Nginx 规则、隐藏照片/文件越权校验、备份/还原（不内嵌明文 `app_key`、排除会话表、重加密 `totp_secret`、zip-bomb 防护）、TOTP 防重放与敏感操作限流、2038 年问题（`Lunar.php` / `Totp.php` / 归档查询）、`LocalDriver` 符号链接与越界防护、`S3Driver` `LIBXML_NONET`、`Sanitizer` `LIBXML_NONET`、退出登录清理草稿缓存。
+  - `Auth::attempt()` 恢复并补充全局爆破告警（20 次告警、100 次硬冷却，避免单次恶意请求锁死站长）。
+- **30 年规模性能与按年归档懒加载**：
+  - `core/Schema.php` 升级至 `v10`：新增 `users.totp_last_step`、`albums.visible_photo_count`、`attachments.path_hash` 与多张核心复合索引；回填存量哈希并规范化 `is_hidden`。
+  - `core/DB.php` 修复 `paginate()` 带括号 `ORDER BY` 剥离；`Album` / `DriveFile` 消除 `COALESCE(is_hidden,0)` 并分批 `IN` 查询；`DashboardController` 合并聚合查询；`Todo::stats()` 改为轻量字段查询；`BackupController::exportMarkdown()` 改为分批流式打包；`sitemap.xml` / `feed.xml` 增加缓存与模块启停判断。
+  - 岁月长卷（`archive`）改为首屏直出最新年份 + 按年异步 JSON 懒加载 + 志/影/全部筛选；分页组件增加「跳至第 N 页」。
+- **代码复用、视觉打磨与兼容**：
+  - 合并 `partials/comments.php` 与 `front/guestbook.php` 公共评论模板，统一回复层级与博主显示；全局替换 `session_write_close()` 为 `Session::release()`；将 `paper-grain.png` 内联进 `shared.css` 减少首屏请求。
+  - 修复 `core.js` PJAX 灯箱监听泄漏、`popstate` 哈希重复请求与全局 `FocusTrap` 性能问题；修复 `todo.js` `AudioContext` 复用与自定义确认弹窗；修复 Safari 15 缩略图 WebP→JPEG 回退、`scrollTo`/`exitFullscreen` 兼容、嵌套 `@media`、`@container` 降级、`16px` 移动端输入框防放大与打印样式。
+  - 文章详情新增 `— 终 —` 尾标（保持有无目录宽度一致），首页补充右下角「印」水印与阅读指引，全站弹窗补齐 `role="dialog" aria-modal="true"` 与 `:focus-visible` 焦点环，微调 `--gold-text` / `--state-warn-text` 对比度。
+- **构建脚本与通用容器**：
+  - 新增零依赖 `tools/build-assets.php` 并重建全部 5 份 CSS 产物；新增不绑定平台的通用 `docker/Dockerfile`、`docker/compose.yaml` 与 `.dockerignore`。
+
 ## v1.2.19（静态资源深度瘦身与死代码清理）
 - **图标库极限瘦身**：
   - 将 `app/views/admin/albums.php`、`app/views/admin/posts.php`、`app/views/front/posts.php` 与 `assets/js/pages/admin/posts.js` 中的 `ph-fill` 统一改为普通线性 `ph` 图标。

@@ -1,5 +1,5 @@
 <?php /** 统一加密内容启封弹窗（日志 / 相册 / 网盘共用；口令由服务器校验） */ ?>
-<div id="encrypt-password-modal" class="modal-overlay encrypt-modal hidden">
+<div id="encrypt-password-modal" class="modal-overlay encrypt-modal hidden" role="dialog" aria-modal="true">
   <div class="album-unlock-modal modal-paper-bg">
     <div class="corner-border corner-tl"></div>
     <div class="corner-border corner-tr"></div>

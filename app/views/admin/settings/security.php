@@ -149,7 +149,7 @@
   ?>
   <details class="sy-accordion mb-6" id="security-totp-details">
     <summary class="sy-accordion-head">
-      <span class="sy-accordion-title"><i class="ph ph-shield-star"></i><span>双因素认证（TOTP 2FA）</span></span>
+      <span class="sy-accordion-title"><i class="ph ph-shield-check"></i><span>双因素认证（TOTP 2FA）</span></span>
       <span class="sy-accordion-side">
         <span class="tag <?= $totpOn ? 'tag-green' : 'tag-gray' ?>" id="totp-status-badge"><?= $totpOn ? '已启用' : '未启用' ?></span>
         <i class="ph ph-caret-right sy-accordion-caret"></i>
@@ -160,9 +160,9 @@
 
       <?php if (!$totpOn): ?>
         <div id="totp-disabled-panel">
-          <button type="button" class="btn btn-primary" data-action="settings-totp-setup" id="totp-setup-btn"><i class="ph ph-qr-code"></i> 生成绑定二维码</button>
+          <button type="button" class="btn btn-primary" data-action="settings-totp-setup" id="totp-setup-btn"><i class="ph ph-key"></i> 生成绑定二维码</button>
           <div id="totp-setup-box" class="totp-setup-box hidden">
-            <div class="totp-qr-frame"><img id="totp-qr-img" src="" alt="TOTP 绑定二维码" width="168" height="168" decoding="async"></div>
+            <div class="totp-qr-frame"><img id="totp-qr-img" alt="TOTP 绑定二维码" width="168" height="168" decoding="async"></div>
             <div class="flex-1 min-w-[220px] space-y-3">
               <div>
                 <div class="text-xs text-hint font-hand mb-1">无法扫码时可手动录入密钥：</div>
@@ -188,7 +188,7 @@
           </div>
           <div class="flex gap-2 flex-wrap">
             <button type="button" class="btn btn-outline btn-sm" data-action="settings-totp-recovery"><i class="ph ph-arrows-clockwise"></i> 重新生成 8 组恢复码</button>
-            <button type="button" class="btn btn-danger btn-sm" data-action="settings-totp-disable"><i class="ph ph-shield-slash"></i> 关闭双因素认证</button>
+            <button type="button" class="btn btn-danger btn-sm" data-action="settings-totp-disable"><i class="ph ph-prohibit"></i> 关闭双因素认证</button>
           </div>
         </div>
       <?php endif; ?>
@@ -202,7 +202,7 @@
 
   <details class="sy-accordion mb-6" id="security-sessions-details">
     <summary class="sy-accordion-head">
-      <span class="sy-accordion-title"><i class="ph ph-devices"></i><span>活跃登录会话</span></span>
+      <span class="sy-accordion-title"><i class="ph ph-globe"></i><span>活跃登录会话</span></span>
       <span class="sy-accordion-side">
         <span class="sy-accordion-meta"><?= count($sessList) ?> 个终端</span>
         <i class="ph ph-caret-right sy-accordion-caret"></i>

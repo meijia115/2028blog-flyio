@@ -74,6 +74,9 @@ final class AlbumController
 
     public static function unlock(array $p): void
     {
+        if (!is_admin() && !module_enabled('albums')) {
+            Api::fail('模块未启用', 404);
+        }
         Api::csrf();
         $a = Album::find((int) $p['id']);
         if (!$a || !Album::canView($a) || $a['visibility'] !== 'password') {
@@ -86,6 +89,10 @@ final class AlbumController
     /** 照片输出：size=thumb 缩略图 / full 原图；公开相册直接跳转到存储直链，其余由服务器校验后中转 */
     public static function photo(array $p): void
     {
+        if (!is_admin() && !module_enabled('albums')) {
+            http_response_code(404);
+            exit;
+        }
         $photo = DB::one('SELECT * FROM ' . DB::t('photos') . ' WHERE id = ?', [(int) $p['id']]);
         $album = $photo ? Album::photoAccess($photo) : null;
         if (!$photo || !$album) {
@@ -95,9 +102,7 @@ final class AlbumController
         $thumb = (string) $photo['thumb_path'];
         // 旧版本把缩略图放在 .thumbs/ 目录，很多服务器禁止访问点开头的目录，这种情况直接用原图
         $path = ($_GET['size'] ?? 'thumb') === 'full' || $thumb === '' || strpos($thumb, '/.thumbs/') !== false ? $photo['path'] : $thumb;
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_write_close();   // 让同一页面的多张图片可以并行加载
-        }
+        Session::release();   // 让同一页面的多张图片可以并行加载
         try {
             Storage::serve((int) $photo['storage_id'], (string) $path, $album['visibility'] === 'public', basename((string) $path), true);
         } catch (Throwable $e) {

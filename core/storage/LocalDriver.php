@@ -43,15 +43,43 @@ final class LocalDriver implements StorageInterface
         return Upload::isHighRisk(basename($clean), '');
     }
 
+    private function assertContained(string $abs, string $root): void
+    {
+        if (is_link($abs)) {
+            throw new RuntimeException('拒绝访问符号链接文件');
+        }
+        $normRoot = rtrim(str_replace('\\', '/', (string) (@realpath($root) ?: $root)), '/');
+        if (file_exists($abs)) {
+            $real = str_replace('\\', '/', (string) @realpath($abs));
+            if ($real === '' || ($real !== $normRoot && strpos($real, $normRoot . '/') !== 0)) {
+                throw new RuntimeException('文件路径越界');
+            }
+            return;
+        }
+        $parent = dirname($abs);
+        while (!file_exists($parent) && dirname($parent) !== $parent) {
+            $parent = dirname($parent);
+        }
+        $realParent = str_replace('\\', '/', (string) @realpath($parent));
+        if ($realParent !== '' && $realParent !== $normRoot && strpos($realParent, $normRoot . '/') !== 0) {
+            throw new RuntimeException('目标目录越界');
+        }
+    }
+
     /** 返回本机可读真实文件绝对路径（优先隔离库） */
     public function localFile(string $path): ?string
     {
         $v = $this->vaultAbs($path);
-        if (is_file($v)) {
+        if (is_file($v) && !is_link($v)) {
+            $this->assertContained($v, $this->vault);
             return $v;
         }
         $p = $this->pubAbs($path);
-        return is_file($p) ? $p : null;
+        if (is_file($p) && !is_link($p)) {
+            $this->assertContained($p, $this->base);
+            return $p;
+        }
+        return null;
     }
 
     /** 在公开目录（uploads）与私有隔离库（data/vault）间迁移文件 */
@@ -60,24 +88,30 @@ final class LocalDriver implements StorageInterface
         $pub = $this->pubAbs($path);
         $vault = $this->vaultAbs($path);
         if ($private || $this->isVaultOnlyPath($path)) {
-            if (is_file($pub)) {
+            if (is_file($pub) && !is_link($pub)) {
+                $this->assertContained($pub, $this->base);
                 $dir = dirname($vault);
                 if (!is_dir($dir)) {
                     @mkdir($dir, 0750, true);
                 }
                 if (@rename($pub, $vault) || (@copy($pub, $vault) && @unlink($pub))) {
                     @chmod($vault, 0640);
+                } else {
+                    App::log('隔离迁移文件失败（公开→私有）：' . $path);
                 }
             }
             return;
         }
-        if (is_file($vault)) {
+        if (is_file($vault) && !is_link($vault)) {
+            $this->assertContained($vault, $this->vault);
             $dir = dirname($pub);
             if (!is_dir($dir)) {
                 @mkdir($dir, 0755, true);
             }
             if (@rename($vault, $pub) || (@copy($vault, $pub) && @unlink($vault))) {
                 @chmod($pub, 0644);
+            } else {
+                App::log('恢复迁移文件失败（私有→公开）：' . $path);
             }
         }
     }
@@ -175,13 +209,17 @@ final class LocalDriver implements StorageInterface
     public function put(string $path, string $localFile, string $mime = 'application/octet-stream'): void
     {
         $vaultOnly = $this->isVaultOnlyPath($path);
+        $root = $vaultOnly ? $this->vault : $this->base;
         $abs = $vaultOnly ? $this->vaultAbs($path) : $this->pubAbs($path);
+        $this->assertContained($abs, $root);
         $dir = dirname($abs);
         if (!is_dir($dir) && !@mkdir($dir, $vaultOnly ? 0750 : 0755, true)) {
             throw new RuntimeException('创建目录失败：' . dirname(StoragePath::clean($path)));
         }
-        $ok = is_uploaded_file($localFile) ? @move_uploaded_file($localFile, $abs) : @copy($localFile, $abs);
-        if (!$ok) {
+        $tmp = $abs . '.tmp.' . bin2hex(random_bytes(4));
+        $copied = is_uploaded_file($localFile) ? @move_uploaded_file($localFile, $tmp) : @copy($localFile, $tmp);
+        if (!$copied || !@rename($tmp, $abs)) {
+            @unlink($tmp);
             throw new RuntimeException('写入文件失败：' . $path);
         }
         @chmod($abs, $vaultOnly ? 0640 : 0644);

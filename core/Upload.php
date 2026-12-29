@@ -5,13 +5,15 @@
 final class Upload
 {
     const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'heic', 'bmp'];
+    const AUDIO_EXT = ['mp3', 'wav', 'flac', 'm4a', 'aac', 'ogg', 'opus'];
+    const VIDEO_EXT = ['mp4', 'webm', 'mov', 'mkv', 'm4v', 'avi'];
     /** 网盘允许任意类型，但这些扩展名一律拒绝（即使存到远程也可能被误执行） */
-    const DENY_EXT = ['php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'phar', 'pht', 'phps', 'cgi', 'pl', 'asp', 'aspx', 'jsp', 'sh', 'htaccess', 'shtml'];
-    /** 高危网页/矢量脚本扩展名与 MIME：拒绝上传及严禁同源内联渲染 */
-    const HIGH_RISK_EXT = ['html', 'htm', 'xhtml', 'mhtml', 'mht', 'svg', 'svgz', 'hta', 'swf'];
-    const HIGH_RISK_MIME = ['text/html', 'application/xhtml+xml', 'image/svg+xml', 'application/x-shockwave-flash', 'text/javascript', 'application/javascript'];
+    const DENY_EXT = ['php', 'php1', 'php2', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'phtm', 'phar', 'pht', 'phps', 'inc', 'cgi', 'pl', 'py', 'rb', 'asp', 'aspx', 'jsp', 'sh', 'bat', 'cmd', 'exe', 'msi', 'ps1', 'vbs', 'htaccess', 'shtml'];
+    /** 高危网页/XML/矢量脚本扩展名与 MIME：拒绝上传及严禁同源内联渲染 */
+    const HIGH_RISK_EXT = ['html', 'htm', 'xhtml', 'xht', 'mhtml', 'mht', 'svg', 'svgz', 'xml', 'xsl', 'xslt', 'rdf', 'rss', 'atom', 'mathml', 'hta', 'swf'];
+    const HIGH_RISK_MIME = ['text/html', 'application/xhtml+xml', 'image/svg+xml', 'image/svg', 'text/xml', 'application/xml', 'text/xsl', 'application/xslt+xml', 'application/rss+xml', 'application/atom+xml', 'application/x-shockwave-flash', 'text/javascript', 'application/javascript'];
     const INLINE_SAFE_TXT_EXT = [
-        'txt', 'md', 'markdown', 'lrc', 'log', 'csv', 'tsv', 'json', 'ini', 'yaml', 'yml', 'toml', 'conf', 'xml',
+        'txt', 'md', 'markdown', 'lrc', 'log', 'csv', 'tsv', 'json', 'ini', 'yaml', 'yml', 'toml', 'conf',
         'sql', 'css', 'scss', 'less', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py', 'go', 'rs', 'java',
         'c', 'cpp', 'cc', 'h', 'hpp', 'cs', 'rb', 'vue', 'svelte', 'diff', 'patch',
     ];
@@ -204,15 +206,26 @@ final class Upload
     public static function mime(string $file): string
     {
         if (function_exists('finfo_open')) {
-            $fi = finfo_open(FILEINFO_MIME_TYPE);
-            $m = finfo_file($fi, $file);
-            finfo_close($fi);
-            if ($m) {
-                return $m;
+            $fi = @finfo_open(FILEINFO_MIME_TYPE);
+            if ($fi) {
+                $m = @finfo_file($fi, $file);
+                if (PHP_VERSION_ID < 80100) {
+                    @finfo_close($fi);
+                }
+                if (is_string($m) && $m !== '') {
+                    return strtolower(trim(explode(';', $m, 2)[0]));
+                }
             }
         }
         $info = @getimagesize($file);
-        return $info['mime'] ?? 'application/octet-stream';
+        if (!empty($info['mime'])) {
+            return strtolower(trim(explode(';', (string) $info['mime'], 2)[0]));
+        }
+        $head = (string) @file_get_contents($file, false, null, 0, 16);
+        if (strlen($head) >= 4 && substr($head, 0, 4) === "\x00\x00\x01\x00") {
+            return 'image/x-icon';
+        }
+        return 'application/octet-stream';
     }
 
     public static function errorText(int $code): string

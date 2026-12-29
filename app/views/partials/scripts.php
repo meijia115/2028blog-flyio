@@ -37,6 +37,7 @@ if (is_admin() && (!empty($isAdminLayout) || ($page ?? '') === 'todo')) {
         'catSave'          => url('api.postcat.save'),
         'catDelete'        => url('api.postcat.delete'),
         'settingsSave'     => url('api.settings.save'),
+        'settingsFontTest' => url('api.settings.fonttest'),
         'settingsPassword' => url('api.settings.password'),
         'totpSetup'        => url('api.settings.totp.setup'),
         'totpEnable'       => url('api.settings.totp.enable'),
@@ -107,7 +108,7 @@ if (is_admin() && (!empty($isAdminLayout) || ($page ?? '') === 'todo')) {
     ];
 }
 ?>
-<script nonce="<?= e(App::cspNonce()) ?>">window.SY = <?= json_encode($sy, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+<script type="application/json" id="sy-config"><?= json_encode($sy, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <script src="<?= e(asset_url('js/core.js')) ?>" defer></script>
 <?php if (!empty($isAdminLayout)): ?><script src="<?= e(asset_url('js/admin-core.js')) ?>" defer></script>
 <?php endif; ?>

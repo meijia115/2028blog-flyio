@@ -33,15 +33,24 @@ final class Access
     {
         $ipKey = self::attemptKey($type);
         $since = gmdate('Y-m-d H:i:s', time() - Auth::LOCK_SECONDS);
-        $fails = (int) DB::val('SELECT COUNT(*) FROM ' . DB::t('login_attempts') . ' WHERE ip = ? AND created_at > ?', [$ipKey, $since]);
-        if ($fails >= 10) {
-            Api::fail('尝试次数过多，请 15 分钟后再试', 200);
+        $ok = DB::tx(function () use ($ipKey, $since, $row, $password) {
+            $fails = (int) DB::val('SELECT COUNT(*) FROM ' . DB::t('login_attempts') . ' WHERE ip = ? AND created_at > ?', [$ipKey, $since]);
+            if ($fails >= 10) {
+                return 'limit';
+            }
+            if ($password === '' || empty($row['password_hash']) || !password_verify($password, (string) $row['password_hash'])) {
+                DB::insert('login_attempts', ['ip' => $ipKey, 'created_at' => now()]);
+                return 'bad';
+            }
+            DB::delete('login_attempts', 'ip = ?', [$ipKey]);
+            return 'ok';
+        });
+        if ($ok === 'limit') {
+            Api::fail('尝试次数过多，请 15 分钟后再试', 429);
         }
-        if ($password === '' || empty($row['password_hash']) || !password_verify($password, (string) $row['password_hash'])) {
-            DB::insert('login_attempts', ['ip' => $ipKey, 'created_at' => now()]);
-            Api::fail('口令错误，请重新输入', 200);
+        if ($ok !== 'ok') {
+            Api::fail('口令错误，请重新输入', 401);
         }
-        DB::delete('login_attempts', 'ip = ?', [$ipKey]);
         $_SESSION['unlocked'][self::key($type, $row)] = true;
     }
 

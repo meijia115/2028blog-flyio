@@ -1,4 +1,4 @@
-<FilesMatch "\.(php\d?|phtml|phar|pl|py|cgi|sh|html?|xhtml|mhtml|svgz?|hta|swf)$">
+<FilesMatch "\.(php\d?|phtml|phtm|phar|pl|py|rb|cgi|sh|bat|cmd|ps1|html?|xhtml|xht|mhtml|mht|svgz?|xml|xsl|xslt|rdf|rss|atom|mathml|hta|swf)$">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>

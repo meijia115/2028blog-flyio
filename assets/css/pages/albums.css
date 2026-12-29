@@ -25,6 +25,8 @@ body.is-admin .negative-film img { filter:none;opacity:1 }
 .masonry-grid .album-card { margin-bottom: 0; padding: 10px 10px 22px; }
 .masonry-grid .album-card > .overflow-hidden { aspect-ratio: 4 / 5; }
 .masonry-grid .album-card .album-title { font-size: 1rem; }
+@media (max-width: 900px) { .masonry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 1rem; } }
+@media (max-width: 480px) { .masonry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem 0.7rem; } }
 @container (max-width: 680px) { .masonry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 1.5rem; } }
 @container (max-width: 440px) { .masonry-grid { grid-template-columns: 1fr; gap: 1.75rem; } }
 @media (max-width: 640px)  {

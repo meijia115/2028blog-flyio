@@ -225,11 +225,11 @@ final class Todo
         return $groups;
     }
 
-    /** 统计概览（供前台与后台仪表盘共用，严格排除软删除记录） */
+    /** 统计概览（供前台与后台仪表盘共用，仅拉取轻量字段并严格排除软删除记录） */
     public static function stats(?string $today = null): array
     {
         $today = $today ?: self::todayLocal();
-        $rows = DB::all('SELECT * FROM ' . DB::t('todos'));
+        $rows = DB::all('SELECT done, deleted_at, is_long_term, due_date, created_at FROM ' . DB::t('todos'));
         $s = [
             'todo'          => 0,
             'todo_done'     => 0,
@@ -240,24 +240,30 @@ final class Todo
             'todo_deleted'  => 0,
         ];
         foreach ($rows as $row) {
-            $item = self::enrich($row, $today);
-            if ($item['is_deleted']) {
+            if (trim((string) ($row['deleted_at'] ?? '')) !== '') {
                 $s['todo_deleted']++;
                 continue;
             }
             $s['todo']++;
-            if ($item['done']) {
+            if ((int) ($row['done'] ?? 0) === 1) {
                 $s['todo_done']++;
-            } else {
-                $s['todo_pending']++;
-                if ($item['is_overdue']) {
+                continue;
+            }
+            $s['todo_pending']++;
+            $due = trim((string) ($row['due_date'] ?? ''));
+            $isLong = ((int) ($row['is_long_term'] ?? 0) === 1) || $due === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $due);
+            if (!$isLong) {
+                $remain = self::diffDays($today, $due);
+                if ($remain < 0) {
                     $s['todo_overdue']++;
-                } elseif ($item['is_due_soon']) {
+                } elseif ($remain <= 3) {
                     $s['todo_due_soon']++;
                 }
-                if ($item['is_stale']) {
-                    $s['todo_stale']++;
-                }
+            }
+            $cdt = Time::local($row['created_at'] ?? null);
+            $cDate = $cdt ? $cdt->format('Y-m-d') : $today;
+            if (self::diffDays($cDate, $today) >= self::STALE_DAYS) {
+                $s['todo_stale']++;
             }
         }
         return $s;

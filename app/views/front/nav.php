@@ -4,7 +4,7 @@
  * @var array $groups 分类 id => [id, slug, name, private, sites]
  */
 ?>
-<main id="main-content" class="flex-1 tex-paper p-6 md:p-12 shadow-[inset_15px_0_20px_-10px_rgba(0,0,0,0.1)] relative">
+<main id="main-content" class="flex-1 tex-paper p-6 md:p-12 shadow-[inset_15px_0_20px_-10px_rgba(0,0,0,0.1)] relative" data-group-filter="nav">
   <span class="watermark watermark-tl" aria-hidden="true">径</span>
   <span class="watermark watermark-br" aria-hidden="true">窗</span>
   <header class="page-header relative z-10"><div class="page-header-title"><h1><?= e(module_name('nav')) ?></h1><p><?= e(module_subtitle('nav')) ?></p></div><div class="page-header-seal"><span class="seal-bg-text">Link</span><div class="seal-icon" style="transform:rotate(6deg)">引</div></div></header>
@@ -32,88 +32,3 @@
     </details>
   <?php $first = false; endforeach; ?>
 </main>
-<script nonce="<?= e(App::cspNonce()) ?>">
-(function () {
-  var box = document.getElementById('nav-search');
-  var links = document.querySelectorAll('.index-link[data-nav-index]');
-  var emptyEl = document.getElementById('nav-filter-empty');
-  var cards = document.querySelectorAll('.site-card[data-search]');
-  var groups = document.querySelectorAll('details.nav-group[data-cat]');
-
-  function setActive(key) {
-    links.forEach(function (l) {
-      l.classList.toggle('active', l.getAttribute('data-nav-index') === String(key));
-    });
-  }
-
-  function applySearch() {
-    var q = box ? box.value.trim().toLowerCase() : '';
-    if (!q) {
-      cards.forEach(function (c) { c.style.display = ''; });
-      groups.forEach(function (d) { d.style.display = ''; });
-      if (emptyEl) emptyEl.classList.add('hidden');
-      return;
-    }
-    var visibleCount = 0;
-    cards.forEach(function (c) {
-      var show = (c.getAttribute('data-search') || '').indexOf(q) > -1;
-      c.style.display = show ? '' : 'none';
-      if (show) visibleCount++;
-    });
-    groups.forEach(function (d) {
-      var any = Array.prototype.some.call(d.querySelectorAll('.site-card'), function (c) { return c.style.display !== 'none'; });
-      d.style.display = any ? '' : 'none';
-      if (any) d.open = true;
-    });
-    if (emptyEl) {
-      emptyEl.classList.toggle('hidden', cards.length === 0 || visibleCount > 0);
-    }
-  }
-
-  function focusGroup(key, doScroll) {
-    if (box && box.value.trim() !== '') {
-      box.value = '';
-      applySearch();
-    }
-    if (key === 'all') {
-      setActive('all');
-      groups.forEach(function (d) { d.open = true; });
-      return;
-    }
-    var target = document.getElementById('nav-group-' + key);
-    if (!target) return;
-    setActive(key);
-    groups.forEach(function (d) { d.open = (d === target); });
-    if (doScroll) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  }
-
-  window.resetNavFilter = function () {
-    if (box) box.value = '';
-    applySearch();
-    focusGroup('all', false);
-  };
-
-  links.forEach(function (link) {
-    link.addEventListener('click', function (e) {
-      e.preventDefault();
-      var key = this.getAttribute('data-nav-index') || 'all';
-      focusGroup(key, key !== 'all');
-      if (window.history && history.replaceState) {
-        history.replaceState(null, '', key === 'all' ? location.pathname + location.search : '#nav-group-' + key);
-      }
-    });
-  });
-
-  if (box) {
-    box.addEventListener('input', applySearch);
-    box.addEventListener('search', applySearch);
-  }
-
-  var hashMatch = (location.hash || '').match(/^#nav-group-(\d+)$/);
-  if (hashMatch) {
-    focusGroup(hashMatch[1], true);
-  }
-})();
-</script>

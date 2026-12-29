@@ -66,6 +66,10 @@ final class Secret
             substr($raw, 0, 12),
             substr($raw, 12, 16)
         );
-        return $plain === false ? null : $plain;
+        if ($plain === false) {
+            App::log('密文解密失败（app_key 不匹配或数据已损坏）');
+            return null;
+        }
+        return $plain;
     }
 }

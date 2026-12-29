@@ -40,14 +40,13 @@ final class Album
         return self::attachCoverPhotos($rows);
     }
 
-    /** 归档：全部可见且有公开照片的相册（轻量字段，自动扣除隐藏照片） */
+    /** 归档：全部可见且有公开照片的相册（轻量字段，直接读取 visible_photo_count 命中复合索引） */
     public static function archive(): array
     {
-        $w = '(SELECT COUNT(*) FROM ' . DB::t('photos') . ' pv WHERE pv.album_id = a.id AND COALESCE(pv.is_hidden, 0) = 0) > 0'
+        $w = 'a.visible_photo_count > 0'
             . (is_admin() ? '' : " AND a.visibility <> 'private'");
         return DB::all(
-            'SELECT a.id, a.slug, a.title, a.album_date, '
-            . '(SELECT COUNT(*) FROM ' . DB::t('photos') . ' pv2 WHERE pv2.album_id = a.id AND COALESCE(pv2.is_hidden, 0) = 0) AS photo_count, '
+            'SELECT a.id, a.slug, a.title, a.album_date, a.visible_photo_count AS photo_count, '
             . 'a.visibility, a.sort, a.created_at'
             . ' FROM ' . DB::t('albums') . ' a WHERE ' . $w
             . ' ORDER BY a.album_date DESC, a.sort ASC, a.id DESC'
@@ -206,19 +205,18 @@ final class Album
     public static function recent(int $n = 2): array
     {
         $rows = DB::all('SELECT a.*, c.name AS category_name, ' . self::firstPhotoSql('a', true) . ' FROM ' . DB::t('albums') . ' a LEFT JOIN ' . DB::t('categories')
-            . " c ON c.id = a.category_id WHERE a.visibility = 'public' AND (SELECT COUNT(*) FROM " . DB::t('photos')
-            . " pv WHERE pv.album_id = a.id AND COALESCE(pv.is_hidden, 0) = 0) > 0 ORDER BY a.album_date DESC, a.id DESC LIMIT " . (int) $n);
+            . " c ON c.id = a.category_id WHERE a.visibility = 'public' AND a.visible_photo_count > 0 ORDER BY a.album_date DESC, a.id DESC LIMIT " . (int) $n);
         return self::attachCoverPhotos($rows);
     }
 
     public static function visiblePhotoCount(int $albumId): int
     {
-        return (int) DB::val('SELECT COUNT(*) FROM ' . DB::t('photos') . ' WHERE album_id = ? AND COALESCE(is_hidden, 0) = 0', [$albumId]);
+        return (int) DB::val('SELECT COUNT(*) FROM ' . DB::t('photos') . ' WHERE album_id = ? AND is_hidden = 0', [$albumId]);
     }
 
     public static function photos(int $albumId, bool $includeHidden = false): array
     {
-        $w = $includeHidden ? '' : ' AND COALESCE(is_hidden, 0) = 0';
+        $w = $includeHidden ? '' : ' AND is_hidden = 0';
         return DB::all('SELECT * FROM ' . DB::t('photos') . ' WHERE album_id = ?' . $w . ' ORDER BY sort ASC, taken_at ASC, id ASC', [$albumId]);
     }
 
@@ -263,10 +261,12 @@ final class Album
         if (!$ids) {
             return $albums;
         }
-        $in = implode(',', array_fill(0, count($ids), '?'));
         $map = [];
-        foreach (DB::all('SELECT id, storage_id, path, thumb_path, is_hidden FROM ' . DB::t('photos') . " WHERE id IN ({$in})", array_keys($ids)) as $ph) {
-            $map[(int) $ph['id']] = $ph;
+        foreach (array_chunk(array_keys($ids), 200) as $chunk) {
+            $in = implode(',', array_fill(0, count($chunk), '?'));
+            foreach (DB::all('SELECT id, storage_id, path, thumb_path, is_hidden FROM ' . DB::t('photos') . " WHERE id IN ({$in})", $chunk) as $ph) {
+                $map[(int) $ph['id']] = $ph;
+            }
         }
         foreach ($albums as &$a) {
             $a['_cover_photos'] = $map;
@@ -310,7 +310,7 @@ final class Album
         if (array_key_exists('first_photo_id', $a)) {
             $first = (int) $a['first_photo_id'];
         } else {
-            $w = $respectHidden ? ' AND COALESCE(is_hidden, 0) = 0' : '';
+            $w = $respectHidden ? ' AND is_hidden = 0' : '';
             $first = (int) DB::val('SELECT id FROM ' . DB::t('photos') . ' WHERE album_id = ?' . $w . ' ORDER BY sort ASC, id ASC LIMIT 1', [$a['id']]);
         }
         return $first ? $resolvePhoto($first) : SY_A . 'images/placeholder.svg';
@@ -330,8 +330,13 @@ final class Album
      */
     public static function recount(int $albumId): void
     {
-        $n = (int) DB::val('SELECT COUNT(*) FROM ' . DB::t('photos') . ' WHERE album_id = ?', [$albumId]);
-        $data = ['photo_count' => $n];
+        $row = DB::one(
+            'SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN is_hidden = 0 THEN 1 ELSE 0 END), 0) AS vis FROM ' . DB::t('photos') . ' WHERE album_id = ?',
+            [$albumId]
+        );
+        $n = (int) ($row['total'] ?? 0);
+        $visN = (int) ($row['vis'] ?? 0);
+        $data = ['photo_count' => $n, 'visible_photo_count' => $visN];
         $a = DB::one('SELECT cover_photo_id, cover_url FROM ' . DB::t('albums') . ' WHERE id = ?', [$albumId]);
         if ($a && (string) $a['cover_url'] === '') {
             $cover = (int) $a['cover_photo_id'];
@@ -349,11 +354,11 @@ final class Album
     /** 列表查询用：一次性取回第一张照片 ID（前台可过滤隐藏项，同时附带可见照片数与封面隐藏标记） */
     public static function firstPhotoSql(string $alias = 'a', bool $visibleOnly = true): string
     {
-        $visWhere = $visibleOnly ? ' AND COALESCE(p0.is_hidden, 0) = 0' : '';
+        $visWhere = $visibleOnly ? ' AND p0.is_hidden = 0' : '';
         $sql = '(SELECT p0.id FROM ' . DB::t('photos') . ' p0 WHERE p0.album_id = ' . $alias . '.id' . $visWhere . ' ORDER BY p0.sort ASC, p0.id ASC LIMIT 1) AS first_photo_id';
         if ($visibleOnly) {
-            $sql .= ', (SELECT COUNT(*) FROM ' . DB::t('photos') . ' pv WHERE pv.album_id = ' . $alias . '.id AND COALESCE(pv.is_hidden, 0) = 0) AS visible_photo_count';
-            $sql .= ', (SELECT COALESCE(pc.is_hidden, 0) FROM ' . DB::t('photos') . ' pc WHERE pc.id = ' . $alias . '.cover_photo_id LIMIT 1) AS cover_photo_hidden';
+            $sql .= ', ' . $alias . '.visible_photo_count AS visible_photo_count';
+            $sql .= ', (SELECT pc.is_hidden FROM ' . DB::t('photos') . ' pc WHERE pc.id = ' . $alias . '.cover_photo_id LIMIT 1) AS cover_photo_hidden';
         }
         return $sql;
     }

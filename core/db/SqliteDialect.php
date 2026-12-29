@@ -27,8 +27,15 @@ class SqliteDialect extends DbDialect
         return $isAbs ? $file : SY_ROOT . '/' . ltrim($file, '/');
     }
 
+    /** @var string 日志模式（可在 config.php db.sqlite_journal_mode 配为 DELETE 以兼容 NFS） */
+    private $journalMode = 'WAL';
+
     public function connect(array $cfg): PDO
     {
+        $jm = strtoupper(trim((string) ($cfg['sqlite_journal_mode'] ?? 'WAL')));
+        if (in_array($jm, ['WAL', 'DELETE', 'TRUNCATE', 'PERSIST', 'MEMORY'], true)) {
+            $this->journalMode = $jm;
+        }
         $rawFile = (string) ($cfg['file'] ?? 'data/blog.db');
         if ($rawFile === ':memory:') {
             return new PDO('sqlite::memory:', null, null, [PDO::ATTR_TIMEOUT => 5]);
@@ -44,10 +51,10 @@ class SqliteDialect extends DbDialect
     public function afterConnect(PDO $pdo): void
     {
         $pdo->exec('PRAGMA foreign_keys = ON');
-        $pdo->exec('PRAGMA journal_mode = WAL');
+        $pdo->exec('PRAGMA journal_mode = ' . $this->journalMode);
         $pdo->exec('PRAGMA synchronous = NORMAL');
         $pdo->exec('PRAGMA temp_store = MEMORY');
-        $pdo->exec('PRAGMA busy_timeout = 5000');
+        $pdo->exec('PRAGMA busy_timeout = 10000');
         $pdo->exec('PRAGMA cache_size = -8000');
     }
 

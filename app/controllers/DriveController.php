@@ -150,6 +150,10 @@ final class DriveController
     /** 下载：?inline=1 用于安全的在线预览；?proxy=1 用于文本/Markdown/代码/CSV/LRC 同源中转（<=2MB） */
     public static function download(array $p): void
     {
+        if (!is_admin() && !module_enabled('drive')) {
+            http_response_code(404);
+            exit('文件不存在');
+        }
         $f = DriveFile::find((int) $p['id']);
         if (!$f || !DriveFile::canView($f)) {
             http_response_code(404);
@@ -171,7 +175,7 @@ final class DriveController
                 exit('文件超过 2MB 在线阅读限制，请直接下载查看');
             }
             Storage::$forceTextPlain = true;
-            session_write_close();
+            Session::release();
             try {
                 Storage::streamDirect((int) $f['storage_id'], (string) $f['path'], $public, true);
             } catch (Throwable $e) {
@@ -193,7 +197,7 @@ final class DriveController
                 DB::q('UPDATE ' . DB::t('drive_files') . ' SET downloads = downloads + 1 WHERE id = ?', [$f['id']]);
             }
         }
-        session_write_close();
+        Session::release();
         try {
             Storage::serve((int) $f['storage_id'], (string) $f['path'], $public, (string) $f['name'], $inline);
         } catch (Throwable $e) {
@@ -208,12 +212,14 @@ final class DriveController
     {
         header('Content-Type: application/json; charset=utf-8');
         header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: no-store');
         $f = DriveFile::find((int) $p['id']);
-        if (!$f || !DriveFile::canView($f)) {
+        if (!$f || (!is_admin() && !module_enabled('drive')) || !DriveFile::canView($f)) {
             http_response_code(404);
             echo json_encode(['ok' => false, 'msg' => '文件不存在'], JSON_UNESCAPED_UNICODE);
             return;
         }
+        $isPublicFile = (($f['visibility'] ?? 'public') === 'public') && (($f['category_visibility'] ?? 'public') === 'public') && empty($f['is_hidden']);
 
         // 第 1 级 A：同分类/同目录已入库同名 .lrc 文件（严格校验权限）
         $localLrc = DriveFile::findLocalLyrics($f);
@@ -245,9 +251,9 @@ final class DriveController
             return;
         }
 
-        // 第 2 级：后台开启联网歌词时，后端代理查询 lrclib.net（超时 4 秒 + 缓存）
-        if (setting('drive_lyrics_api_enabled', '1') === '1') {
-            session_write_close();
+        // 第 2 级：仅公开非隐藏音频且后台开启联网歌词时，向 lrclib.net 代理查询（防私密文件名外泄）
+        if ($isPublicFile && setting('drive_lyrics_api_enabled', '1') === '1') {
+            Session::release();
             $hit = self::fetchLrclib((string) $f['name']);
             if ($hit !== null) {
                 echo json_encode([
@@ -289,6 +295,12 @@ final class DriveController
         foreach ($stems as $stem) {
             foreach (['lrc', 'LRC'] as $ext) {
                 $candPath = $prefix . $stem . '.' . $ext;
+                // 若同名 .lrc 已入库且设为隐藏/私有，非管理员严禁绕过直读
+                $lrcHash = StoragePath::hash($candPath);
+                $dbLrc = DB::one('SELECT f.is_hidden, f.visibility, COALESCE(c.visibility, \'public\') AS cat_vis FROM ' . DB::t('drive_files') . ' f LEFT JOIN ' . DB::t('categories') . ' c ON c.id = f.category_id WHERE f.storage_id = ? AND f.path_hash = ? LIMIT 1', [$sid, $lrcHash]);
+                if ($dbLrc && !is_admin() && (!empty($dbLrc['is_hidden']) || ($dbLrc['visibility'] ?? 'public') !== 'public' || ($dbLrc['cat_vis'] ?? 'public') !== 'public')) {
+                    continue;
+                }
                 try {
                     if (!$drv->exists($candPath)) {
                         continue;
@@ -318,6 +330,12 @@ final class DriveController
     /** 安全文本/文档结构化预览接口（Markdown 经 Sanitizer 过滤、本地/私有 DOCX/XLSX 轻量解析） */
     public static function previewData(array $p): void
     {
+        if (!is_admin() && !module_enabled('drive')) {
+            http_response_code(404);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['ok' => false, 'msg' => '文件不存在'], JSON_UNESCAPED_UNICODE);
+            return;
+        }
         header('Content-Type: application/json; charset=utf-8');
         header('X-Content-Type-Options: nosniff');
         $f = DriveFile::find((int) $p['id']);
@@ -333,7 +351,7 @@ final class DriveController
             echo json_encode(['ok' => false, 'msg' => '出于安全限制，该文件类型禁止在线预览'], JSON_UNESCAPED_UNICODE);
             return;
         }
-        session_write_close();
+        Session::release();
 
         if ($ext === 'md' || $ext === 'markdown') {
             if ((int) $f['size'] > 2 * 1024 * 1024) {
@@ -508,10 +526,10 @@ final class DriveController
         if ($zip->open($tmpFile) !== true) {
             throw new RuntimeException('无法打开 DOCX 文件');
         }
-        $xmlStr = $zip->getFromName('word/document.xml');
+        $xmlStr = self::readZipEntryLimited($zip, 'word/document.xml', 10 * 1024 * 1024);
         $zip->close();
-        if ($xmlStr === false) {
-            throw new RuntimeException('DOCX 缺少正文结构');
+        if ($xmlStr === null) {
+            throw new RuntimeException('DOCX 缺少正文结构或解压体积超出限制');
         }
         $prev = libxml_use_internal_errors(true);
         $xml = simplexml_load_string($xmlStr, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOCDATA);
@@ -610,8 +628,8 @@ final class DriveController
             throw new RuntimeException('无法打开 XLSX 文件');
         }
         $loadXml = static function ($name) use ($zip) {
-            $s = $zip->getFromName($name);
-            if ($s === false) {
+            $s = self::readZipEntryLimited($zip, (string) $name, 10 * 1024 * 1024);
+            if ($s === null) {
                 return null;
             }
             $prev = libxml_use_internal_errors(true);
@@ -737,5 +755,32 @@ final class DriveController
         }
         $zip->close();
         return $sheets;
+    }
+
+    /** 流式读取 Zip 条目并严格限制解压后字节数（防 Zip Bomb / OOM） */
+    private static function readZipEntryLimited(ZipArchive $zip, string $name, int $maxBytes): ?string
+    {
+        $in = $zip->getStream($name);
+        if (!$in) {
+            return null;
+        }
+        $buf = '';
+        while (!feof($in)) {
+            $chunk = fread($in, 65536);
+            if ($chunk === false) {
+                fclose($in);
+                return null;
+            }
+            if ($chunk === '') {
+                continue;
+            }
+            if (strlen($buf) + strlen($chunk) > $maxBytes) {
+                fclose($in);
+                throw new RuntimeException('文档解压体积超出安全上限');
+            }
+            $buf .= $chunk;
+        }
+        fclose($in);
+        return $buf;
     }
 }

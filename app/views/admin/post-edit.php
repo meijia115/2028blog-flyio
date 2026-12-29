@@ -34,16 +34,16 @@ $serverTs = $post && !empty($post['updated_at']) ? (int) strtotime((string) $pos
 
 View::start('after'); ?>
 <!-- 插入图片弹窗（本地上传 / 本文附件 / 相册 / 网盘 / 网络地址） -->
-<div class="modal-overlay" id="insert-image-modal">
+<div class="modal-overlay" id="insert-image-modal" role="dialog" aria-modal="true">
   <div class="modal-content max-w-[620px]">
     <div class="modal-head">
       <h3>插入图片 / 网盘附件</h3>
       <button type="button" class="btn btn-outline btn-sm" data-action="pe-close-modal" data-target="insert-image-modal"><i class="ph ph-x"></i></button>
     </div>
     <div class="sub-tab-bar mb-3">
-      <button type="button" class="sub-tab-btn active" data-imgtab="local" data-action="pe-img-tab" data-imgtab="local"><i class="ph ph-upload-simple mr-1"></i> 本地 / 网址</button>
-      <button type="button" class="sub-tab-btn" data-imgtab="album" data-action="pe-img-tab" data-imgtab="album"><i class="ph ph-images mr-1"></i> 从相册选图</button>
-      <button type="button" class="sub-tab-btn" data-imgtab="drive" data-action="pe-img-tab" data-imgtab="drive"><i class="ph ph-hard-drives mr-1"></i> 从网盘引用</button>
+      <button type="button" class="sub-tab-btn active" data-action="pe-img-tab" data-imgtab="local"><i class="ph ph-upload-simple mr-1"></i> 本地 / 网址</button>
+      <button type="button" class="sub-tab-btn" data-action="pe-img-tab" data-imgtab="album"><i class="ph ph-images mr-1"></i> 从相册选图</button>
+      <button type="button" class="sub-tab-btn" data-action="pe-img-tab" data-imgtab="drive"><i class="ph ph-hard-drives mr-1"></i> 从网盘引用</button>
     </div>
     <div class="form-group mb-3">
       <label>图片说明 / 图注（选填，填了会在图片下方显示小字说明）</label>
@@ -104,7 +104,7 @@ View::start('after'); ?>
 </div>
 
 <!-- 插入链接弹窗 -->
-<div class="modal-overlay" id="insert-link-modal">
+<div class="modal-overlay" id="insert-link-modal" role="dialog" aria-modal="true">
   <div class="modal-content editor-modal-link">
     <div class="modal-head">
       <h3>插入链接</h3>
@@ -140,24 +140,24 @@ View::start('after'); ?>
       <?php if (!$aiReady): ?>
         <div class="ai-unconfigured-box">
           <p><i class="ph ph-warning-circle text-[#8b3a3a]"></i> 当前尚未启用 AI 写作助手或未配齐 API 密钥。</p>
-          <a href="<?= e(url('admin/settings', [], 'tab=ai')) ?>" target="_blank" class="btn btn-primary btn-sm"><i class="ph ph-gear"></i> 前往「系统设置 → AI 助手」配置</a>
+          <a href="<?= e(url('admin/settings', [], 'tab=ai')) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm"><i class="ph ph-gear"></i> 前往「系统设置 → AI 助手」配置</a>
         </div>
       <?php endif; ?>
 
       <div class="ai-mode-list" role="tablist">
-        <button type="button" class="ai-mode-btn active" data-task="write" data-action="pe-ai-task" data-task="write">
+        <button type="button" class="ai-mode-btn active" data-action="pe-ai-task" data-task="write">
           <i class="ph ph-pen-nib"></i>
           <span>拟纲续写</span>
         </button>
-        <button type="button" class="ai-mode-btn" data-task="revise" data-action="pe-ai-task" data-task="revise">
+        <button type="button" class="ai-mode-btn" data-action="pe-ai-task" data-task="revise">
           <i class="ph ph-magic-wand"></i>
           <span>润色改写</span>
         </button>
-        <button type="button" class="ai-mode-btn" data-task="format" data-action="pe-ai-task" data-task="format">
+        <button type="button" class="ai-mode-btn" data-action="pe-ai-task" data-task="format">
           <i class="ph ph-text-align-left"></i>
           <span>整理排版</span>
         </button>
-        <button type="button" class="ai-mode-btn" data-task="excerpt_tags" data-action="pe-ai-task" data-task="excerpt_tags">
+        <button type="button" class="ai-mode-btn" data-action="pe-ai-task" data-task="excerpt_tags">
           <i class="ph ph-tag"></i>
           <span>提要摘签</span>
         </button>
@@ -198,8 +198,8 @@ View::start('after'); ?>
           <div class="ai-result-head">
             <span class="ai-diff-stat" id="ai-diff-stat"></span>
             <div class="ai-view-tabs">
-              <button type="button" class="ai-view-tab active" data-view="compare" data-action="pe-ai-view" data-view="compare">对照预览</button>
-              <button type="button" class="ai-view-tab" data-view="rendered" data-action="pe-ai-view" data-view="rendered">排版渲染</button>
+              <button type="button" class="ai-view-tab active" data-action="pe-ai-view" data-view="compare">对照预览</button>
+              <button type="button" class="ai-view-tab" data-action="pe-ai-view" data-view="rendered">排版渲染</button>
             </div>
           </div>
 
@@ -257,7 +257,7 @@ View::start('after'); ?>
       <span id="post-status-badge" class="tag <?= $isScheduled ? 'tag-yellow' : ($isPublished ? 'tag-green' : 'tag-gray') ?>">
         <?= $isScheduled ? '定时发布' : ($isPublished ? '已发布' : '草稿') ?>
       </span>
-      <a id="post-view-link" href="<?= $id ? url('post', ['id' => $id]) : '#' ?>" target="_blank" class="editor-view-link<?= $id ? '' : ' hidden' ?>">查看 <i class="ph ph-arrow-square-out"></i></a>
+      <a id="post-view-link" href="<?= $id ? url('post', ['id' => $id]) : '#' ?>" target="_blank" rel="noopener noreferrer" class="editor-view-link<?= $id ? '' : ' hidden' ?>">查看 <i class="ph ph-arrow-square-out"></i></a>
       <span class="autosave-pill" id="autosave-pill">
         <span class="autosave-dot" id="autosave-dot"></span>
         <span id="autosave-status"><?= $post ? '最后修改 ' . e(Time::date($post['updated_at'], true)) : '新文章 · 自动暂存' ?></span>

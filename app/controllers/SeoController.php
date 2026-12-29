@@ -61,8 +61,15 @@ final class SeoController
             header('X-Content-Type-Options: nosniff');
             header('Cache-Control: public, max-age=1800');
         }
+        $cacheFile = SY_DATA . '/cache/sitemap-' . substr(md5(Seo::origin() . App::basePath()), 0, 8) . '.xml';
+        if (is_file($cacheFile) && (time() - (int) @filemtime($cacheFile)) < 600) {
+            echo (string) @file_get_contents($cacheFile);
+            return;
+        }
 
         $nowUtc = now();
+        $albumsOn = module_enabled('albums');
+        $driveOn = module_enabled('drive');
         $posts = DB::all(
             'SELECT p.id, p.slug, p.published_at, p.updated_at FROM ' . DB::t('posts') . ' p'
             . ' LEFT JOIN ' . DB::t('categories') . ' c ON c.id = p.category_id'
@@ -71,12 +78,12 @@ final class SeoController
             . ' ORDER BY p.published_at DESC, p.id DESC',
             [$nowUtc]
         );
-        $albums = DB::all(
+        $albums = $albumsOn ? DB::all(
             'SELECT a.id, a.slug, a.updated_at, a.created_at FROM ' . DB::t('albums') . ' a'
             . ' LEFT JOIN ' . DB::t('categories') . ' c ON c.id = a.category_id'
             . " WHERE a.visibility = 'public' AND COALESCE(c.visibility, 'public') = 'public'"
             . ' ORDER BY a.album_date DESC, a.sort ASC, a.id DESC'
-        );
+        ) : [];
 
         $latestMod = '';
         if ($posts) {
@@ -115,22 +122,30 @@ final class SeoController
                 $push(url('posts.cat', ['slug' => $c['slug']]), '', 'weekly', '0.7');
             }
         }
-        $push(url('albums'), $albums ? Seo::isoDate($albums[0]['updated_at'] ?: $albums[0]['created_at']) : '', 'weekly', '0.8');
-        foreach (Category::list('album') as $c) {
-            if (($c['visibility'] ?? 'public') === 'public') {
-                $push(url('albums.cat', ['slug' => $c['slug']]), '', 'weekly', '0.7');
+        if ($albumsOn) {
+            $push(url('albums'), $albums ? Seo::isoDate($albums[0]['updated_at'] ?: $albums[0]['created_at']) : '', 'weekly', '0.8');
+            foreach (Category::list('album') as $c) {
+                if (($c['visibility'] ?? 'public') === 'public') {
+                    $push(url('albums.cat', ['slug' => $c['slug']]), '', 'weekly', '0.7');
+                }
             }
         }
         $push(url('archive'), $latestMod, 'weekly', '0.7');
-        $push(url('drive'), '', 'weekly', '0.6');
-        foreach (Category::list('drive') as $c) {
-            if (($c['visibility'] ?? 'public') === 'public') {
-                $push(url('drive.cat', ['slug' => $c['slug']]), '', 'weekly', '0.5');
+        if ($driveOn) {
+            $push(url('drive'), '', 'weekly', '0.6');
+            foreach (Category::list('drive') as $c) {
+                if (($c['visibility'] ?? 'public') === 'public') {
+                    $push(url('drive.cat', ['slug' => $c['slug']]), '', 'weekly', '0.5');
+                }
             }
         }
-        $push(url('nav'), '', 'monthly', '0.6');
-        $push(url('guestbook'), '', 'weekly', '0.6');
-        if (setting('todo_public', '0') === '1') {
+        if (module_enabled('nav')) {
+            $push(url('nav'), '', 'monthly', '0.6');
+        }
+        if (module_enabled('guestbook')) {
+            $push(url('guestbook'), '', 'weekly', '0.6');
+        }
+        if (module_enabled('todo') && setting('todo_public', '0') === '1') {
             $push(url('todo'), '', 'daily', '0.5');
         }
 
@@ -173,7 +188,11 @@ final class SeoController
             $xml[] = $row;
         }
         $xml[] = '</urlset>';
-        echo implode("\n", $xml) . "\n";
+        $out = implode("\n", $xml) . "\n";
+        if (is_dir(dirname($cacheFile)) || @mkdir(dirname($cacheFile), 0750, true)) {
+            @file_put_contents($cacheFile, $out, LOCK_EX);
+        }
+        echo $out;
     }
 
     /** 动态 RSS 2.0 订阅源（输出最近 20 篇公开、已发布且未超前的文章） */
@@ -184,10 +203,15 @@ final class SeoController
             header('X-Content-Type-Options: nosniff');
             header('Cache-Control: public, max-age=1800');
         }
+        $cacheFile = SY_DATA . '/cache/feed-' . substr(md5(Seo::origin() . App::basePath()), 0, 8) . '.xml';
+        if (is_file($cacheFile) && (time() - (int) @filemtime($cacheFile)) < 600) {
+            echo (string) @file_get_contents($cacheFile);
+            return;
+        }
 
         $nowUtc = now();
         $posts = DB::all(
-            'SELECT p.id, p.title, p.slug, p.excerpt, p.content_html, p.tags, p.published_at, p.updated_at, c.name AS category_name'
+            "SELECT p.id, p.title, p.slug, CASE WHEN p.excerpt IS NOT NULL AND p.excerpt <> '' THEN p.excerpt ELSE SUBSTR(COALESCE(p.content_html, ''), 1, 1500) END AS summary_src, p.tags, p.published_at, p.updated_at, c.name AS category_name"
             . ' FROM ' . DB::t('posts') . ' p'
             . ' LEFT JOIN ' . DB::t('categories') . ' c ON c.id = p.category_id'
             . " WHERE p.status = 'publish' AND p.visibility = 'public' AND p.published_at IS NOT NULL AND p.published_at <= ?"
@@ -225,7 +249,7 @@ final class SeoController
         foreach ($posts as $p) {
             $link = Seo::absUrl(url('post', ['id' => $p['id'], 'slug' => $p['slug']]));
             $dt = Time::local($p['published_at']) ?: new DateTime('now');
-            $summary = Seo::cleanDesc((string) ($p['excerpt'] ?: $p['content_html']), 260);
+            $summary = Seo::cleanDesc((string) ($p['summary_src'] ?? ''), 260);
             $xml[] = '    <item>';
             $xml[] = '      <title>' . $x((string) $p['title']) . '</title>';
             $xml[] = '      <link>' . $x($link) . '</link>';
@@ -240,6 +264,10 @@ final class SeoController
 
         $xml[] = '  </channel>';
         $xml[] = '</rss>';
-        echo implode("\n", $xml) . "\n";
+        $out = implode("\n", $xml) . "\n";
+        if (is_dir(dirname($cacheFile)) || @mkdir(dirname($cacheFile), 0750, true)) {
+            @file_put_contents($cacheFile, $out, LOCK_EX);
+        }
+        echo $out;
     }
 }

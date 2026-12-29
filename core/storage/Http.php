@@ -22,14 +22,22 @@ final class Http
                 return $v4 !== false && self::isPublicIp($v4);
             }
             $hi = unpack('n', substr($bin, 0, 2))[1];
-            // 拒绝未指定(::)、回环(::1)、ULA(fc00::/7)、链路本地(fe80::/10)、站内(fec0::/10)、多播(ff00::/8)
+            // 拒绝未指定(::)、回环(::1)、IPv4 兼容(::/96)、ULA(fc00::/7)、链路本地(fe80::/10)、站内(fec0::/10)、多播(ff00::/8)
             if ($bin === str_repeat("\x00", 16) || $bin === str_repeat("\x00", 15) . "\x01") {
                 return false;
             }
-            if (($hi & 0xFE00) === 0xFC00 || ($hi & 0xFFC0) === 0xFE80 || ($hi & 0xFFC0) === 0xFEC0 || ($hi & 0xFF00) === 0xFF00) {
+            if (substr($bin, 0, 12) === str_repeat("\x00", 12)) {
                 return false;
             }
-            if (substr($bin, 0, 4) === "\x20\x01\x0d\xb8") {
+            // NAT64 (64:ff9b::/96, 64:ff9b:1::/48)、6to4 (2002::/16)、Teredo (2001:0000::/32)、文档段 (2001:db8::/32)
+            if (substr($bin, 0, 12) === "\x00\x64\xff\x9b\x00\x00\x00\x00\x00\x00\x00\x00"
+                || substr($bin, 0, 6) === "\x00\x64\xff\x9b\x00\x01"
+                || substr($bin, 0, 2) === "\x20\x02"
+                || substr($bin, 0, 4) === "\x20\x01\x00\x00"
+                || substr($bin, 0, 4) === "\x20\x01\x0d\xb8") {
+                return false;
+            }
+            if (($hi & 0xFE00) === 0xFC00 || ($hi & 0xFFC0) === 0xFE80 || ($hi & 0xFFC0) === 0xFEC0 || ($hi & 0xFF00) === 0xFF00) {
                 return false;
             }
             return true;
@@ -182,11 +190,155 @@ final class Http
             self::assertHttpUrl($url);
             return [];
         }
-        if (defined('CURLOPT_RESOLVE') && !empty($existingOpts[CURLOPT_RESOLVE])) {
-            self::assertHttpUrl($url);
-            return [];
-        }
         return self::assertPublicUrl($url)['curl_opts'];
+    }
+
+    /** 解析相对/协议相对/根相对 URL（支持 ./ 与 ../ 归一化） */
+    public static function resolveRelativeUrl(string $baseUrl, string $ref): string
+    {
+        $ref = trim($ref);
+        if ($ref === '') {
+            return '';
+        }
+        if (preg_match('#^https?://#i', $ref)) {
+            return $ref;
+        }
+        $cur = parse_url($baseUrl);
+        if (!is_array($cur) || empty($cur['scheme']) || empty($cur['host'])) {
+            return '';
+        }
+        $scheme = strtolower((string) $cur['scheme']);
+        if (strpos($ref, '//') === 0) {
+            return $scheme . ':' . $ref;
+        }
+        $hostRaw = (string) $cur['host'];
+        $prefix = $scheme . '://' . $hostRaw . (isset($cur['port']) ? ':' . (int) $cur['port'] : '');
+        $qAndHash = '';
+        $pathPart = $ref;
+        if (preg_match('/^([^?#]*)(.*)$/', $ref, $m)) {
+            $pathPart = $m[1];
+            $qAndHash = $m[2];
+        }
+        if ($pathPart === '') {
+            $basePath = (string) ($cur['path'] ?? '/');
+            return $prefix . ($basePath === '' ? '/' : $basePath) . $qAndHash;
+        }
+        if ($pathPart[0] === '/') {
+            $combined = $pathPart;
+        } else {
+            $baseDir = preg_replace('#/[^/]*$#', '/', (string) ($cur['path'] ?? '/'));
+            $combined = $baseDir . $pathPart;
+        }
+        $segs = [];
+        foreach (explode('/', $combined) as $seg) {
+            if ($seg === '' || $seg === '.') {
+                continue;
+            }
+            if ($seg === '..') {
+                array_pop($segs);
+                continue;
+            }
+            $segs[] = $seg;
+        }
+        return $prefix . '/' . implode('/', $segs) . $qAndHash;
+    }
+
+    /** 解析并校验跳转目标：每一跳重定向（含同主机跳转）一律重新校验并锁定解析 IP */
+    private static function resolveRedirectTarget(string $currentUrl, string $location): array
+    {
+        $nextUrl = self::resolveRelativeUrl($currentUrl, $location);
+        return ['url' => $nextUrl, 'curl_opts' => self::prepareSafeOpts($nextUrl)];
+    }
+
+    /**
+     * 安全 GET 并跟随 3xx 重定向（每一跳重检公网 IP 防 SSRF，自动解压 gzip/deflate，限制响应体字节）
+     * @return array{status:int, url:string, headers:array, body:string, error:string}
+     */
+    public static function getFollowRedirects(string $url, array $headers = [], int $maxBytes = 524288, int $timeout = 8, int $maxHops = 5): array
+    {
+        if (!function_exists('curl_init')) {
+            return ['status' => 0, 'url' => $url, 'headers' => [], 'body' => '', 'error' => '未安装 curl 扩展'];
+        }
+        $curUrl = $url;
+        $h = [];
+        foreach ($headers as $k => $v) {
+            $h[] = $k . ': ' . $v;
+        }
+        try {
+            $pinOpts = self::prepareSafeOpts($curUrl);
+        } catch (Throwable $e) {
+            return ['status' => 0, 'url' => $curUrl, 'headers' => [], 'body' => '', 'error' => $e->getMessage()];
+        }
+        for ($hop = 0; $hop <= $maxHops; $hop++) {
+            $respHeaders = [];
+            $buf = '';
+            $overflow = false;
+            $status = 0;
+            $location = '';
+            $ch = curl_init($curUrl);
+            $opts = self::protoOpts() + $pinOpts + [
+                CURLOPT_RETURNTRANSFER => false,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_HTTPHEADER     => $h,
+                CURLOPT_CONNECTTIMEOUT => min(6, $timeout),
+                CURLOPT_TIMEOUT        => $timeout,
+                CURLOPT_ENCODING       => '',
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+                CURLOPT_HEADERFUNCTION => function ($ch, $line) use (&$respHeaders, &$status, &$location) {
+                    if (preg_match('#^HTTP/\S+\s+(\d+)#', $line, $m)) {
+                        $status = (int) $m[1];
+                        $location = '';
+                        $respHeaders = [];
+                        return strlen($line);
+                    }
+                    $p = strpos($line, ':');
+                    if ($p !== false) {
+                        $k = strtolower(trim(substr($line, 0, $p)));
+                        $val = trim(substr($line, $p + 1));
+                        $respHeaders[$k] = $val;
+                        if ($k === 'location') {
+                            $location = $val;
+                        }
+                    }
+                    return strlen($line);
+                },
+                CURLOPT_WRITEFUNCTION  => function ($ch, $chunk) use (&$buf, &$overflow, &$status, $maxBytes) {
+                    if ($status >= 300 && $status < 400) {
+                        return 0;
+                    }
+                    if ($maxBytes > 0 && strlen($buf) + strlen($chunk) > $maxBytes) {
+                        $overflow = true;
+                        return 0;
+                    }
+                    $buf .= $chunk;
+                    return strlen($chunk);
+                },
+            ];
+            curl_setopt_array($ch, $opts);
+            $ok = curl_exec($ch);
+            $err = curl_error($ch);
+            $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            curl_close($ch);
+            if ($code >= 300 && $code < 400 && $location !== '' && $hop < $maxHops) {
+                try {
+                    $next = self::resolveRedirectTarget($curUrl, $location);
+                    $curUrl = $next['url'];
+                    $pinOpts = $next['curl_opts'];
+                    continue;
+                } catch (Throwable $e) {
+                    return ['status' => $code, 'url' => $curUrl, 'headers' => $respHeaders, 'body' => '', 'error' => $e->getMessage()];
+                }
+            }
+            if ($overflow) {
+                return ['status' => $code, 'url' => $curUrl, 'headers' => $respHeaders, 'body' => $buf, 'error' => '响应体超出大小限制'];
+            }
+            if ($ok === false && $buf === '') {
+                return ['status' => $code, 'url' => $curUrl, 'headers' => $respHeaders, 'body' => '', 'error' => $err ?: '网络错误'];
+            }
+            return ['status' => $code, 'url' => $curUrl, 'headers' => $respHeaders, 'body' => $buf, 'error' => ''];
+        }
+        return ['status' => 0, 'url' => $curUrl, 'headers' => [], 'body' => '', 'error' => '重定向次数过多'];
     }
 
     private static function assertHttpUrl(string $url): void
@@ -200,35 +352,10 @@ final class Http
         }
     }
 
-    /** 解析并校验跳转目标：每一跳重定向（含同主机跳转）一律重新校验并锁定解析 IP */
-    private static function resolveRedirectTarget(string $currentUrl, string $location): array
-    {
-        $location = trim($location);
-        $cur = parse_url($currentUrl);
-        $curScheme = strtolower((string) ($cur['scheme'] ?? 'https'));
-        $curHostRaw = (string) ($cur['host'] ?? '');
-
-        if (strpos($location, '//') === 0) {
-            $nextUrl = $curScheme . ':' . $location;
-        } elseif (preg_match('#^[a-z][a-z0-9+.\-]*:#i', $location)) {
-            $nextUrl = $location;
-        } else {
-            $prefix = $curScheme . '://' . $curHostRaw . (isset($cur['port']) ? ':' . $cur['port'] : '');
-            if ($location !== '' && $location[0] === '/') {
-                $nextUrl = $prefix . $location;
-            } else {
-                $baseDir = preg_replace('#/[^/]*$#', '/', (string) ($cur['path'] ?? '/'));
-                $nextUrl = $prefix . $baseDir . ltrim($location, '/');
-            }
-        }
-
-        return ['url' => $nextUrl, 'curl_opts' => self::prepareSafeOpts($nextUrl)];
-    }
-
     /**
      * @return array{status:int, headers:array, body:string}
      */
-    public static function request(string $method, string $url, array $headers = [], $body = null, int $timeout = 30, ?string $inFile = null, array $extraOpts = []): array
+    public static function request(string $method, string $url, array $headers = [], $body = null, int $timeout = 30, ?string $inFile = null, array $extraOpts = [], int $maxRespBytes = 16777216): array
     {
         if (!function_exists('curl_init')) {
             throw new RuntimeException('当前 PHP 未安装 curl 扩展，无法连接远程服务');
@@ -236,13 +363,15 @@ final class Http
         $pinOpts = self::prepareSafeOpts($url, $extraOpts);
         $ch = curl_init($url);
         $respHeaders = [];
+        $respBuf = '';
+        $overflow = false;
         $h = [];
         foreach ($headers as $k => $v) {
             $h[] = $k . ': ' . $v;
         }
         $opts = self::protoOpts() + $pinOpts + [
             CURLOPT_CUSTOMREQUEST  => $method,
-            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_RETURNTRANSFER => false,
             CURLOPT_HTTPHEADER     => $h,
             CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_TIMEOUT        => $timeout,
@@ -256,16 +385,31 @@ final class Http
                 }
                 return strlen($line);
             },
+            CURLOPT_WRITEFUNCTION  => function ($ch, $chunk) use (&$respBuf, &$overflow, $maxRespBytes) {
+                if ($maxRespBytes > 0 && strlen($respBuf) + strlen($chunk) > $maxRespBytes) {
+                    $overflow = true;
+                    return 0;
+                }
+                $respBuf .= $chunk;
+                return strlen($chunk);
+            },
         ];
         if ($method === 'HEAD') {
             $opts[CURLOPT_NOBODY] = true;
         }
         if ($inFile !== null) {
             // 大文件用流式上传，不读进内存
-            $fp = fopen($inFile, 'rb');
+            $fsize = @filesize($inFile);
+            $fp = @fopen($inFile, 'rb');
+            if (!$fp || $fsize === false) {
+                if (is_resource($fp)) {
+                    fclose($fp);
+                }
+                throw new RuntimeException('无法读取待上传文件');
+            }
             $opts[CURLOPT_UPLOAD] = true;
             $opts[CURLOPT_INFILE] = $fp;
-            $opts[CURLOPT_INFILESIZE] = filesize($inFile);
+            $opts[CURLOPT_INFILESIZE] = $fsize;
             $opts[CURLOPT_CUSTOMREQUEST] = $method;
         } elseif ($body !== null) {
             $opts[CURLOPT_POSTFIELDS] = $body;
@@ -274,17 +418,20 @@ final class Http
             $opts[$k] = $v;
         }
         curl_setopt_array($ch, $opts);
-        $resp = curl_exec($ch);
+        $ok = curl_exec($ch);
         $err = curl_error($ch);
         $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         curl_close($ch);
         if (isset($fp) && is_resource($fp)) {
             fclose($fp);
         }
-        if ($resp === false) {
+        if ($overflow) {
+            throw new RuntimeException('远程响应超出允许大小上限');
+        }
+        if ($ok === false) {
             throw new RuntimeException('无法连接：' . ($err ?: '未知网络错误'));
         }
-        return ['status' => $status, 'headers' => $respHeaders, 'body' => (string) $resp];
+        return ['status' => $status, 'headers' => $respHeaders, 'body' => $respBuf];
     }
 
     /** 受限字节内拉取远程文本/小文件（用于歌词/Markdown 在线读取，手工校验 3xx 跳转） */
@@ -473,8 +620,12 @@ final class Http
                         $overflow = true;
                         return 0;
                     }
+                    $w = fwrite($fp, $chunk);
+                    if ($w === false || $w !== $len) {
+                        $overflow = true;
+                        return 0;
+                    }
                     $written += $len;
-                    fwrite($fp, $chunk);
                     return $len;
                 },
             ];
@@ -512,6 +663,11 @@ final class Http
         if (!function_exists('curl_init')) {
             throw new RuntimeException('当前 PHP 未安装 curl 扩展');
         }
+        if (class_exists('Session', false)) {
+            Session::release();
+        } elseif (session_status() === PHP_SESSION_ACTIVE) {
+            Session::release();
+        }
         $pinOpts = self::prepareSafeOpts($url);
         while (ob_get_level()) {
             ob_end_clean();
@@ -520,8 +676,11 @@ final class Http
         foreach ($headers as $k => $v) {
             $baseHeaders[] = $k . ': ' . $v;
         }
-        if (!empty($_SERVER['HTTP_RANGE'])) {
-            $baseHeaders[] = 'Range: ' . $_SERVER['HTTP_RANGE'];
+        if (!empty($_SERVER['HTTP_RANGE']) && is_string($_SERVER['HTTP_RANGE'])) {
+            $rng = trim($_SERVER['HTTP_RANGE']);
+            if (preg_match('/^bytes=[\d,\s\-]+$/', $rng)) {
+                $baseHeaders[] = 'Range: ' . $rng;
+            }
         }
         $curUrl = $url;
         for ($hop = 0; $hop <= 3; $hop++) {
@@ -597,7 +756,8 @@ final class Http
                 },
             ];
             curl_setopt_array($ch, $opts);
-            curl_exec($ch);
+            $ok = curl_exec($ch);
+            $err = curl_error($ch);
             curl_close($ch);
             if ($isRedirect && $location !== '') {
                 try {
@@ -609,6 +769,13 @@ final class Http
                     http_response_code(502);
                     exit('存储跳转目标受限，已拒绝访问');
                 }
+            }
+            if ($ok === false && !$sent && !headers_sent()) {
+                if (class_exists('App', false)) {
+                    App::log('远程流媒体转发失败：' . ($err ?: '未知错误'));
+                }
+                http_response_code(502);
+                exit('远程存储响应失败');
             }
             exit;
         }

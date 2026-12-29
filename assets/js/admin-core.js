@@ -650,7 +650,11 @@
       if (action === 'copy-text') {
         var src = byId(el.getAttribute('data-target'));
         var text = src ? src.textContent : (el.getAttribute('data-text') || '');
-        if (navigator.clipboard && text) {
+        if (text && typeof global.copyText === 'function') {
+          global.copyText(text).then(function (ok) {
+            global.showToast(ok ? (el.getAttribute('data-msg') || '已复制') : '复制失败，请手动选取');
+          });
+        } else if (navigator.clipboard && text) {
           navigator.clipboard.writeText(text).then(function () {
             global.showToast(el.getAttribute('data-msg') || '已复制');
           });
@@ -680,6 +684,13 @@
       if (!el || !el.getAttribute) return;
       callHandler(inputHandlers, 'data-input', el, e);
     });
+
+    document.addEventListener('search', function (e) {
+      var el = e.target;
+      if (el && el.classList && el.classList.contains('admin-search-input') && !el.value && el.defaultValue && el.form) {
+        el.form.submit();
+      }
+    }, true);
 
     document.addEventListener('submit', function (e) {
       var form = e.target;

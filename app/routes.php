@@ -66,6 +66,7 @@ $router->post('/api/admin/post/move', function () { AdminPostController::move();
 $router->post('/api/admin/post-cat/save', function () { AdminPostController::catSave(); }, 'api.postcat.save');
 $router->post('/api/admin/post-cat/delete', function () { AdminPostController::catDelete(); }, 'api.postcat.delete');
 $router->post('/api/admin/settings/save', function () { SettingsController::save(); }, 'api.settings.save');
+$router->post('/api/admin/settings/font-test', function () { SettingsController::fontTest(); }, 'api.settings.fonttest');
 $router->post('/api/admin/settings/password', function () { SettingsController::password(); }, 'api.settings.password');
 $router->post('/api/admin/settings/totp-setup', function () { SettingsController::totpSetup(); }, 'api.settings.totp.setup');
 $router->post('/api/admin/settings/totp-enable', function () { SettingsController::totpEnable(); }, 'api.settings.totp.enable');

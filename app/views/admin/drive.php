@@ -24,15 +24,15 @@ $storeName = $store['name'] ?? '未配置';
 $direct = ($store['type'] ?? '') === 's3';
 View::start('after'); ?>
 <!-- 上传文件 / 从存储选择 -->
-<div class="modal-overlay" id="upload-modal">
+<div class="modal-overlay" id="upload-modal" role="dialog" aria-modal="true">
   <div class="modal-content modal-upload">
     <div class="modal-head">
       <div><h3>上传或导入文件</h3><p class="modal-head-sub">支持本地上传，或直接认领存储中已有文件与合集目录</p></div>
       <button type="button" class="btn btn-outline btn-sm" data-action="drive-close-upload"><i class="ph ph-x"></i></button>
     </div>
     <div class="sub-tab-bar mb-3">
-      <button type="button" class="sub-tab-btn active" data-upmode="local" data-action="drive-switch-upload-tab" data-upmode="local"><i class="ph ph-upload-simple mr-1"></i> 本地上传</button>
-      <button type="button" class="sub-tab-btn" data-upmode="storage" data-action="drive-switch-upload-tab" data-upmode="storage"><i class="ph ph-hard-drives mr-1"></i> 从存储选择</button>
+      <button type="button" class="sub-tab-btn active" data-action="drive-switch-upload-tab" data-upmode="local"><i class="ph ph-upload-simple mr-1"></i> 本地上传</button>
+      <button type="button" class="sub-tab-btn" data-action="drive-switch-upload-tab" data-upmode="storage"><i class="ph ph-hard-drives mr-1"></i> 从存储选择</button>
     </div>
 
     <div id="drive-pane-local">
@@ -92,10 +92,10 @@ View::start('after'); ?>
           <thead>
             <tr>
               <th class="sp-col-chk"><input type="checkbox" id="drive-browse-all" data-change="drive-browse-toggle-all" title="全选未入库项"></th>
-              <th class="sp-th-sort is-sort-asc" data-sort="name" data-action="drive-sort-browse" data-sort="name"><span>文件名</span><i class="ph ph-caret-up sp-sort-ico"></i></th>
-              <th class="sp-col-type sp-th-sort" data-sort="type" data-action="drive-sort-browse" data-sort="type"><span>类型</span><i class="ph ph-caret-up-down sp-sort-ico"></i></th>
-              <th class="sp-col-size sp-th-sort" data-sort="size" data-action="drive-sort-browse" data-sort="size"><span>大小</span><i class="ph ph-caret-up-down sp-sort-ico"></i></th>
-              <th class="sp-col-time sp-th-sort" data-sort="time" data-action="drive-sort-browse" data-sort="time"><span>修改时间</span><i class="ph ph-caret-up-down sp-sort-ico"></i></th>
+              <th class="sp-th-sort is-sort-asc" data-action="drive-sort-browse" data-sort="name"><span>文件名</span><i class="ph ph-caret-up sp-sort-ico"></i></th>
+              <th class="sp-col-type sp-th-sort" data-action="drive-sort-browse" data-sort="type"><span>类型</span><i class="ph ph-caret-up-down sp-sort-ico"></i></th>
+              <th class="sp-col-size sp-th-sort" data-action="drive-sort-browse" data-sort="size"><span>大小</span><i class="ph ph-caret-up-down sp-sort-ico"></i></th>
+              <th class="sp-col-time sp-th-sort" data-action="drive-sort-browse" data-sort="time"><span>修改时间</span><i class="ph ph-caret-up-down sp-sort-ico"></i></th>
               <th class="sp-col-stat">状态</th>
             </tr>
           </thead>
@@ -125,7 +125,7 @@ View::start('after'); ?>
 </div>
 
 <!-- 编辑分类 -->
-<div class="modal-overlay" id="edit-category-modal">
+<div class="modal-overlay" id="edit-category-modal" role="dialog" aria-modal="true">
   <div class="modal-content max-w-[520px]">
     <div class="modal-head"><h3 id="cat-modal-title">编辑分类</h3><button type="button" class="btn btn-outline btn-sm" data-action="close-modal" data-target="edit-category-modal"><i class="ph ph-x"></i></button></div>
     <form id="cat-form" data-submit="drive-save-cat">
@@ -136,7 +136,7 @@ View::start('after'); ?>
         <div class="form-group"><label>排序</label><input type="number" class="form-input" name="sort" value="<?= count($cats) + 1 ?>"></div>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-        <div class="form-group"><label>权限</label><select class="form-input" name="visibility"><option value="public">🌐 公开</option><option value="private">🔒 私有（整个分类只有自己可见）</option></select></div>
+        <div class="form-group"><label>权限</label><select class="form-input" name="visibility"><option value="public">公开</option><option value="private">私有（整个分类只有自己可见）</option></select></div>
         <div class="form-group"><label>存储路径（选填，相对 <?= e($root) ?>）</label><input type="text" class="form-input" name="path" placeholder="留空自动按标识建目录"></div>
       </div>
       <div class="modal-foot"><button type="button" class="btn btn-outline" data-action="close-modal" data-target="edit-category-modal">取消</button><button type="submit" class="btn btn-primary"><i class="ph ph-check"></i> 保存</button></div>
@@ -145,7 +145,7 @@ View::start('after'); ?>
 </div>
 
 <!-- 编辑文件 -->
-<div class="modal-overlay" id="edit-file-modal">
+<div class="modal-overlay" id="edit-file-modal" role="dialog" aria-modal="true">
   <div class="modal-content drive-edit-modal">
     <div class="modal-head"><h3>编辑文件信息</h3><button type="button" class="btn btn-outline btn-sm" data-action="close-modal" data-target="edit-file-modal"><i class="ph ph-x"></i></button></div>
     <form id="file-form" data-submit="drive-save-file" autocomplete="off">
@@ -202,7 +202,7 @@ View::start('after'); ?>
 </div>
 
 <!-- 批量移动 -->
-<div class="modal-overlay" id="move-modal">
+<div class="modal-overlay" id="move-modal" role="dialog" aria-modal="true">
   <div class="modal-content max-w-[520px]">
     <div class="modal-head"><h3>移动到分类</h3><button type="button" class="btn btn-outline btn-sm" data-action="close-modal" data-target="move-modal"><i class="ph ph-x"></i></button></div>
     <p class="text-xs text-hint font-hand mb-3" id="move-count-hint"></p>
@@ -210,10 +210,8 @@ View::start('after'); ?>
     <div class="modal-foot"><button type="button" class="btn btn-outline" data-action="close-modal" data-target="move-modal">取消</button><button type="button" class="btn btn-primary" data-action="drive-do-move"><i class="ph ph-check"></i> 移动</button></div>
   </div>
 </div>
-<script nonce="<?= e(App::cspNonce()) ?>">
-window.SY_DRIVE_COLLECTIONS = <?= json_encode($collectionsByCat ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
-window.SY_DRIVE_BROWSE = <?= json_encode(['root' => $root, 'boundStorageId' => (int) ($boundStorageId ?? 0)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?>;
-</script>
+<script type="application/json" id="sy-drive-collections"><?= json_encode($collectionsByCat ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<script type="application/json" id="sy-drive-browse"><?= json_encode(['root' => $root, 'boundStorageId' => (int) ($boundStorageId ?? 0)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?php View::end();
 $catParam = (string) ($catParam ?? ($catId ?: ''));
 $typeFilter = (string) ($typeFilter ?? '');
@@ -249,7 +247,7 @@ $hasFilter = $catParam !== '' || $typeFilter !== '' || $q !== '';
         </select>
       </div>
       <div class="admin-toolbar-actions">
-        <div class="admin-search-box"><i class="ph ph-magnifying-glass"></i><input type="search" name="q" value="<?= e($q) ?>" placeholder="搜索文件..." class="form-input admin-search-input" maxlength="50" onsearch="if(!this.value && this.defaultValue) this.form.submit()"></div>
+        <div class="admin-search-box"><i class="ph ph-magnifying-glass"></i><input type="search" name="q" value="<?= e($q) ?>" placeholder="搜索文件..." class="form-input admin-search-input" maxlength="50"></div>
         <?php if ($hasFilter): ?><a href="<?= url('admin/drive') ?>" class="btn admin-reset-btn"><i class="ph ph-arrow-counter-clockwise"></i> 重置</a><?php endif; ?>
       </div>
     </form>
@@ -272,7 +270,7 @@ $hasFilter = $catParam !== '' || $typeFilter !== '' || $q !== '';
           <td class="col-title">
             <div class="drive-title-row<?= $groupId !== '' ? ' drive-child-row' : '' ?>">
               <?php if ($groupId !== ''): ?><span class="drive-child-idx"><?= sprintf('%02d', $seqNo) ?></span><?php endif; ?>
-              <a class="admin-title-link" href="<?= url('drive-file', ['id' => $f['id']]) ?>" target="_blank"><i class="ph <?= Upload::icon((string) $f['file_type']) ?> text-[#bfa57d]"></i> <?= e($f['name']) ?></a>
+              <a class="admin-title-link" href="<?= url('drive-file', ['id' => $f['id']]) ?>" target="_blank" rel="noopener noreferrer"><i class="ph <?= Upload::icon((string) $f['file_type']) ?> text-[#bfa57d]"></i> <?= e($f['name']) ?></a>
               <?php if ($groupId !== '' && (int) ($f['sort'] ?? 0) !== 0): ?><span class="drive-sort-chip" title="合集内排序值">序 <?= (int) $f['sort'] ?></span><?php endif; ?>
               <span class="drive-hidden-badge<?= $isHidden ? '' : ' hidden' ?>"><i class="ph ph-eye-slash"></i> 已隐藏</span>
               <?php if ($isCompanionLrc): ?><span class="drive-lrc-badge" title="与同分类音频同名，前台列表与合集自动隐身"><i class="ph ph-music-notes-simple"></i> 伴生歌词</span><?php endif; ?>

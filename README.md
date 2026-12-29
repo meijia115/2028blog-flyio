@@ -8,12 +8,12 @@
 
 - **宣纸书斋美学**：统一 `1200px` 书籍版心（前后台一致），保留纸纹、书脊、朱砂印章与章节目录排版，摒弃浮夸组件与深色花哨切换。
 - **零第三方运行时依赖**：纯原生 PHP（≥ 7.4，推荐 8.3）+ SQLite/MySQL + 原生 JS/CSS，无 Composer / Node 运行时依赖；Python 脚本仅用于本地开发构建（`tools/`）。
-- **12 文件分层词频字体切片**：全量内置开源 SIL OFL 1.1 字体，按《通用规范汉字表》与 25 亿字语料字频切片，Windows 10 / Linux / macOS / 移动端四端渲染一致：
-  - **思源宋体（Noto Serif SC Web）** `400` / `700` / `900`（8 片）：左侧导航词与频道大标题使用 `900` 厚重字重，列表标题/卷标/文内 H2-H3 为 `700`，标签与常规衬线小字为 `400`。
+- **10 文件分层词频字体切片**：全量内置开源 SIL OFL 1.1 字体（`font-display: swap`，不白屏且保证加载完成即切换为指定字体），并支持后台一键切换 **本机直出（Fly.io 新加坡推荐默认）** 或 **R2 / 外部字体库**：
+  - **思源宋体（Noto Serif SC Web）** `400` / `700`（6 片）：列表标题、卷标、文内 H2-H3 与常规衬线文字。
   - **霞鹜文楷（LXGW WenKai Screen）** `400`（3 片）：正文默认书斋阅读体验。
-  - **马善政（Ma Shan Zheng）** `400`（1 片）：书脊与书法标题点缀。
+  - **马善政（Ma Shan Zheng）** `400`（1 片，已子集化至 58 KB）：书脊与书法标题点缀。
 - **文章阅读字号调节**：阅读页顶部工具栏内置极简 `A-` / `A+` 四档字号切换（`15px` / `17px` 默认 / `19px` / `21px`，联动行高调整），基于 `data-action` 事件委托与 `localStorage`（`sy-article-font-size`）自动记忆偏好，零内联脚本。
-- **安全与现代能力**：严格 CSP（Per-request Nonce + 零内联 `onclick=` / `javascript:`）、后台 TOTP 两步验证、会话管理、Turnstile 人机校验、RSS 2.0 订阅、SEO Meta / JSON-LD 结构化数据、匿名页面低开销输出与边缘缓存友好响应。
+- **安全与现代能力**：无 Nonce 严格 CSP（配置外置 JSON + 零内联脚本 / 零内联 `onclick=`，兼容 `304` 与 CDN 缓存）、后台 TOTP 两步验证（防重放）、会话管理、Turnstile 人机校验、RSS 2.0 订阅、SEO Meta / JSON-LD 结构化数据、按年懒加载岁月长卷与 Schema v10 复合索引。
 - **多存储后端支持**：支持本机 `uploads/`、S3 / Cloudflare R2 对象存储及 OpenList 网盘挂载，私密资源统一隔离校验。
 
 ---
@@ -80,7 +80,32 @@
    - `uploads/`（本机附件与备份目录）
 4. **访问安装**：浏览器打开站点域名自动跳转 `install.php`，完成环境检查与初始化后自动写入 `data/install.lock` 并锁定安装程序。
 
-> Apache 默认自带 `.htaccess` 规则（禁止访问 `data/`、`core/`、`app/`、`config.php` 及上传目录脚本执行，支持后台开关伪静态）。若使用 Nginx，请参照相同规则封禁上述敏感路径并将不存在的路径转发至 `index.php`。
+> Apache 默认自带 `.htaccess` 规则（禁止访问 `data/`、`core/`、`app/`、`tools/`、`docs/`、`config.php`、`AUDIT_REPORT.md`、`*.zip` 及上传目录高危脚本，支持后台开关伪静态）。若使用 Nginx / Caddy，请参照相同规则封禁上述敏感路径并将不存在的路径转发至 `index.php`。
+
+---
+
+## R2 外部字体库配置教程（小白版，可选）
+
+博客**默认从当前服务器 `assets/fonts/` 加载三套自定义字体**。
+
+> **建议**：部署在 **Fly.io 新加坡节点**时，通常保持默认 **「本机直出」** 比 Cloudflare R2 更快（可复用同一条 HTTP/2 连接、少一次跨境握手；实测国内直连 R2 有时超过 3 秒）。只有需要分流带宽时才建议切到 R2。
+
+1. **创建 R2 存储桶并绑定自定义域名**（如 `s3.example.com`，**不要**用 `r2.dev`）。
+2. **配置 CORS 跨域规则**（若桶同时用于网盘直传，请保留 `PUT`/`POST` 和 `ETag`）：
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://你的博客域名.com"],
+       "AllowedMethods": ["GET", "HEAD", "PUT", "POST"],
+       "AllowedHeaders": ["*"],
+       "ExposeHeaders": ["ETag", "Content-Length", "Content-Type"],
+       "MaxAgeSeconds": 86400
+     }
+   ]
+   ```
+3. **上传 `assets/fonts/` 内全部 11 个文件**（`fonts.css` + 10 个 `.woff2`）到桶内 `fonts/` 目录。
+4. **后台一键切换**：系统设置 → 基础设置 → 字体资源来源 → 选「R2 / 外部字体库」→ 填入 `https://你的域名/fonts`（**不要多加桶名**）→ 点「检测连通性」→ 底部保存。
+5. **关于字体分片**：本机直出建议维持 2–3 档（6–10 个文件）；放到 R2 上如需进一步提速，可按字频拆为 **30–60 片（每片 30–60 KB）**，切勿拆成几百个极小片。
 
 ---
 
@@ -103,7 +128,8 @@
 #    官方源字体与 8105 字频表缓存于 /tmp/sy-font-cache/，不提交进仓库
 python3 tools/build-fonts.py
 
-# 2. 安全合并与压缩全部 CSS bundle / min 文件，并校验花括号、无 BOM 与 calc() 空白
+# 2. 安全合并与压缩全部 CSS bundle / min 文件（二选一：PHP CLI 零依赖 / Python）
+php tools/build-assets.php
 python3 tools/build-assets.py
 ```
 

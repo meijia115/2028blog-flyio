@@ -45,7 +45,11 @@ final class S3Driver implements StorageInterface
         }
         $this->pathStyle = !isset($cfg['path_style']) || (string) $cfg['path_style'] === '1';
         $this->host = $this->pathStyle ? $this->endpoint : $this->bucket . '.' . $this->endpoint;
-        $this->publicUrl = rtrim(trim((string) ($cfg['public_url'] ?? '')), '/');
+        $pub = rtrim(trim((string) ($cfg['public_url'] ?? '')), '/');
+        if ($pub !== '' && (!preg_match('#^https?://#i', $pub) || filter_var($pub, FILTER_VALIDATE_URL) === false)) {
+            throw new RuntimeException('公开访问域名需为合法的 http:// 或 https:// 地址');
+        }
+        $this->publicUrl = $pub;
         $this->root = trim(StoragePath::clean($root === '' ? '/' : $root), '/');
     }
 
@@ -150,7 +154,7 @@ final class S3Driver implements StorageInterface
         // 再写一个小文件确认有写权限
         $probe = ($this->root !== '' ? $this->root . '/' : '') . '.sy-probe';
         $w = $this->send('PUT', $probe, [], ['content-type' => 'text/plain'], 'ok');
-        if ($w['status'] !== 200) {
+        if ($w['status'] < 200 || $w['status'] >= 300) {
             throw self::error($w, '写入测试');
         }
         $this->send('DELETE', $probe);
@@ -174,7 +178,7 @@ final class S3Driver implements StorageInterface
             if ($r['status'] !== 200) {
                 throw self::error($r, '列目录');
             }
-            $xml = @simplexml_load_string($r['body']);
+            $xml = @simplexml_load_string($r['body'], 'SimpleXMLElement', LIBXML_NONET);
             if (!$xml) {
                 throw new RuntimeException('列目录失败：返回内容无法解析');
             }
@@ -214,7 +218,7 @@ final class S3Driver implements StorageInterface
             if ($r['status'] !== 200) {
                 throw self::error($r, '递归列目录');
             }
-            $xml = @simplexml_load_string($r['body']);
+            $xml = @simplexml_load_string($r['body'], 'SimpleXMLElement', LIBXML_NONET);
             if (!$xml) {
                 throw new RuntimeException('列目录失败：返回内容无法解析');
             }
@@ -252,7 +256,7 @@ final class S3Driver implements StorageInterface
             return;
         }
         $r = $this->send('PUT', $key, [], ['content-type' => 'application/x-directory'], '');
-        if ($r['status'] !== 200) {
+        if ($r['status'] < 200 || $r['status'] >= 300) {
             throw self::error($r, '创建目录');
         }
     }
@@ -260,7 +264,7 @@ final class S3Driver implements StorageInterface
     public function put(string $path, string $localFile, string $mime = 'application/octet-stream'): void
     {
         $r = $this->send('PUT', $this->key($path), [], ['content-type' => $mime], null, $localFile, 0);
-        if ($r['status'] !== 200) {
+        if ($r['status'] < 200 || $r['status'] >= 300) {
             throw self::error($r, '上传');
         }
     }
@@ -306,6 +310,7 @@ final class S3Driver implements StorageInterface
     /** 预签名地址：浏览器直接访问对象（私有桶也能读），也用于前端直传 */
     public function presign(string $method, string $key, int $expire, array $extraQuery = []): string
     {
+        $key = ltrim($key, '/');
         $expire = max(60, min(604800, $expire));
         $amz = gmdate('Ymd\THis\Z');
         $date = substr($amz, 0, 8);

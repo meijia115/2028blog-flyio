@@ -49,13 +49,14 @@ $fontMode = (string) setting('font_mode', 'local');
 <?php endif; ?>
 <?php if (!empty($seo['json_ld'])): ?>
 <?php foreach ($seo['json_ld'] as $ldBlock): ?>
-<script type="application/ld+json" nonce="<?= e(App::cspNonce()) ?>"><?= json_encode($ldBlock, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<script type="application/ld+json"><?= json_encode($ldBlock, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?php endforeach; ?>
 <?php endif; ?>
 <meta name="csrf-token" content="<?= e(session_status() === PHP_SESSION_ACTIVE ? csrf_token() : '') ?>">
+<meta name="theme-color" content="#2c2a29">
 <style>html,body{margin:0;background:#cfc6b5;color:#2c2c2c}a{color:inherit;text-decoration:none}.hidden{display:none}.skip-link{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.tex-paper{background:#f7f1e3}.tex-spine{background:#2c2a29;color:#dcd3b2}@media(max-width:767px){:where(.-translate-x-full){position:fixed;top:0;bottom:0;left:0;width:240px;transform:translateX(-100%)}}</style>
 <link rel="stylesheet" href="<?= e(asset_url('css/' . ($isAdminLayout ? 'admin' : 'front') . '.bundle.css')) ?>" fetchpriority="high">
-<link rel="preload" as="font" type="font/woff2" href="<?= SY_A ?>icons/Phosphor.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="<?= e(App::basePath() . 'assets/icons/Phosphor.woff2') ?>" crossorigin>
 <?php if (!$isAdminLayout && ($page ?? '') === 'todo'): ?>
 <link rel="stylesheet" href="<?= e(asset_url('css/todo.min.css')) ?>">
 <?php elseif (!$isAdminLayout && ($page ?? '') === 'drive-file'): ?>
@@ -63,11 +64,24 @@ $fontMode = (string) setting('font_mode', 'local');
 <?php elseif ($isAdminLayout && ($page ?? '') === 'admin/post-edit'): ?>
 <link rel="stylesheet" href="<?= e(asset_url('css/post-edit.min.css')) ?>">
 <?php endif; ?>
-<?php if ($fontMode === 'local'): ?>
-<link rel="preload" as="font" type="font/woff2" href="<?= SY_A ?>fonts/ma-shan-zheng-400.woff2" crossorigin>
-<link rel="preload" as="font" type="font/woff2" href="<?= SY_A ?>fonts/noto-serif-sc-400-p1.woff2" crossorigin>
+<?php
+$rawFontCdn = rtrim(trim((string) setting('font_cdn', '')), '/');
+$fontCdnCss = '';
+$fontCdnOrigin = null;
+if ($fontMode === 'cdn' && $rawFontCdn !== '') {
+    $fontCdnCss = preg_match('/\.css(?:[?#]|$)/i', $rawFontCdn) ? $rawFontCdn : ($rawFontCdn . '/fonts.css');
+    $fontCdnCss .= (strpos($fontCdnCss, '?') === false ? '?' : '&') . 'v=' . rawurlencode(SY_VERSION);
+    $fontCdnOrigin = App::urlOrigin($rawFontCdn);
+}
+?>
+<?php if ($fontMode === 'cdn' && $fontCdnCss !== '' && $fontCdnOrigin !== null): ?>
+<link rel="preconnect" href="<?= e($fontCdnOrigin) ?>" crossorigin>
+<link rel="stylesheet" href="<?= e($fontCdnCss) ?>">
+<?php else: ?>
+<?php if (!$isAdminLayout): ?>
+<link rel="preload" as="font" type="font/woff2" href="<?= e(App::basePath() . 'assets/fonts/ma-shan-zheng-400.woff2') ?>" crossorigin>
+<?php endif; ?>
+<link rel="preload" as="font" type="font/woff2" href="<?= e(App::basePath() . 'assets/fonts/noto-serif-sc-400-p1.woff2') ?>" crossorigin>
 <link rel="stylesheet" href="<?= e(asset_url('fonts/fonts.css')) ?>">
-<?php elseif ($fontMode === 'cdn' && setting('font_cdn')): ?>
-<link rel="stylesheet" href="<?= e(setting('font_cdn')) ?>">
 <?php endif; ?>
 </head>

@@ -88,7 +88,11 @@ final class Mailer
         $subject = str_replace(["\r", "\n"], ' ', trim($subject));
         $site = str_replace(["\r", "\n"], ' ', trim((string) setting('blog_title', '岁月博客'))) ?: '岁月博客';
 
-        $sslOpts = ['verify_peer' => true, 'verify_peer_name' => true, 'SNI_enabled' => true];
+        $cryptoMethod = STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT;
+        if (defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT')) {
+            $cryptoMethod |= STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT;
+        }
+        $sslOpts = ['verify_peer' => true, 'verify_peer_name' => true, 'SNI_enabled' => true, 'crypto_method' => $cryptoMethod];
         $connectHost = $host;
         if (!Http::allowPrivateOutbound()) {
             $pinnedIp = Http::resolvePublicIp($host);
@@ -133,7 +137,7 @@ final class Mailer
             $cmd($ehlo, [250]);
             if ($secure === 'tls') {
                 $cmd('STARTTLS', [220]);
-                if (!stream_socket_enable_crypto($fp, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
+                if (!stream_socket_enable_crypto($fp, true, $cryptoMethod)) {
                     throw new RuntimeException('STARTTLS 失败');
                 }
                 $cmd($ehlo, [250]);

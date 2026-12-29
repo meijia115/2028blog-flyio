@@ -22,7 +22,7 @@ foreach ($cats as $c) {
 }
 View::start('after'); ?>
 <!-- 新建/编辑相册 -->
-<div class="modal-overlay" id="album-modal">
+<div class="modal-overlay" id="album-modal" role="dialog" aria-modal="true">
   <div class="modal-content max-w-[680px]">
     <div class="modal-head">
       <div><h3 id="album-modal-title">新建相册</h3><p class="modal-head-sub">文字与 EXIF 存数据库 · 照片存「<?= e($storeName) ?>」</p></div>
@@ -51,9 +51,9 @@ View::start('after'); ?>
           <div class="form-group"><label>相册子目录（选填）</label><div class="flex gap-2"><input type="text" class="form-input" name="subdir" id="album-subdir" placeholder="留空则自动使用标识目录" data-input="album-update-path"><button type="button" class="btn btn-outline" data-action="album-open-path-browser" data-target="album-subdir" title="浏览目录"><i class="ph ph-folder-open"></i></button></div></div>
           <div class="form-group"><label>权限</label>
             <select class="form-input" name="visibility" data-change="album-toggle-password">
-              <option value="public">🌐 公开 — 所有人可见</option>
-              <option value="password">🔐 加密 — 密码访问</option>
-              <option value="private">🔒 私有 — 仅自己可见</option>
+              <option value="public">公开 — 所有人可见</option>
+              <option value="password">加密 — 密码访问</option>
+              <option value="private">私有 — 仅自己可见</option>
             </select></div>
         </div>
         <div class="form-group mt-3 hidden" id="album-password-group"><label>加密密码</label>
@@ -91,15 +91,15 @@ View::start('after'); ?>
 </div>
 
 <!-- 上传照片 / 从存储导入 -->
-<div class="modal-overlay" id="upload-modal">
+<div class="modal-overlay" id="upload-modal" role="dialog" aria-modal="true">
   <div class="modal-content modal-upload">
     <div class="modal-head">
       <div><h3>上传或导入照片</h3><p class="modal-head-sub">支持本地传图，或从存储直选已有照片入库（自动生成缩略图并读取 EXIF）</p></div>
       <button type="button" class="btn btn-outline btn-sm" data-action="album-close-upload"><i class="ph ph-x"></i></button>
     </div>
     <div class="sub-tab-bar mb-3">
-      <button type="button" class="sub-tab-btn active" data-upmode="local" data-action="album-switch-upload-tab" data-upmode="local"><i class="ph ph-upload-simple mr-1"></i> 本地上传</button>
-      <button type="button" class="sub-tab-btn" data-upmode="storage" data-action="album-switch-upload-tab" data-upmode="storage"><i class="ph ph-hard-drives mr-1"></i> 从存储选择</button>
+      <button type="button" class="sub-tab-btn active" data-action="album-switch-upload-tab" data-upmode="local"><i class="ph ph-upload-simple mr-1"></i> 本地上传</button>
+      <button type="button" class="sub-tab-btn" data-action="album-switch-upload-tab" data-upmode="storage"><i class="ph ph-hard-drives mr-1"></i> 从存储选择</button>
     </div>
     <div class="stat-card mb-4 p-card">
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -151,10 +151,10 @@ View::start('after'); ?>
           <thead>
             <tr>
               <th class="sp-col-chk"><input type="checkbox" id="album-browse-all" data-change="album-browse-toggle-all" title="全选未入库照片"></th>
-              <th class="sp-th-sort is-sort-asc" data-sort="name" data-action="album-sort-browse" data-sort="name"><span>照片名</span><i class="ph ph-caret-up sp-sort-ico"></i></th>
-              <th class="sp-col-type sp-th-sort" data-sort="type" data-action="album-sort-browse" data-sort="type"><span>类型</span><i class="ph ph-caret-up-down sp-sort-ico"></i></th>
-              <th class="sp-col-size sp-th-sort" data-sort="size" data-action="album-sort-browse" data-sort="size"><span>大小</span><i class="ph ph-caret-up-down sp-sort-ico"></i></th>
-              <th class="sp-col-time sp-th-sort" data-sort="time" data-action="album-sort-browse" data-sort="time"><span>修改时间</span><i class="ph ph-caret-up-down sp-sort-ico"></i></th>
+              <th class="sp-th-sort is-sort-asc" data-action="album-sort-browse" data-sort="name"><span>照片名</span><i class="ph ph-caret-up sp-sort-ico"></i></th>
+              <th class="sp-col-type sp-th-sort" data-action="album-sort-browse" data-sort="type"><span>类型</span><i class="ph ph-caret-up-down sp-sort-ico"></i></th>
+              <th class="sp-col-size sp-th-sort" data-action="album-sort-browse" data-sort="size"><span>大小</span><i class="ph ph-caret-up-down sp-sort-ico"></i></th>
+              <th class="sp-col-time sp-th-sort" data-action="album-sort-browse" data-sort="time"><span>修改时间</span><i class="ph ph-caret-up-down sp-sort-ico"></i></th>
               <th class="sp-col-stat">状态</th>
             </tr>
           </thead>
@@ -181,7 +181,7 @@ View::start('after'); ?>
 </div>
 
 <!-- 新建相册后的快捷提示 -->
-<div class="modal-overlay" id="after-album-modal">
+<div class="modal-overlay" id="after-album-modal" role="dialog" aria-modal="true">
   <div class="modal-content max-w-[520px]">
     <div class="modal-head">
       <h3>相册已建好</h3>
@@ -196,7 +196,7 @@ View::start('after'); ?>
 </div>
 
 <!-- 编辑照片 -->
-<div class="modal-overlay" id="edit-photo-modal">
+<div class="modal-overlay" id="edit-photo-modal" role="dialog" aria-modal="true">
   <div class="modal-content">
     <div class="modal-head"><h3>编辑照片信息</h3><button type="button" class="btn btn-outline btn-sm" data-action="close-modal" data-target="edit-photo-modal"><i class="ph ph-x"></i></button></div>
     <input type="hidden" id="edit-photo-id">
@@ -213,7 +213,7 @@ View::start('after'); ?>
 </div>
 
 <!-- 新增 / 编辑相册分类 -->
-<div class="modal-overlay" id="category-modal">
+<div class="modal-overlay" id="category-modal" role="dialog" aria-modal="true">
   <div class="modal-content max-w-[560px]">
     <div class="modal-head"><h3 id="cat-modal-title">新增相册分类</h3><button type="button" class="btn btn-outline btn-sm" data-action="close-modal" data-target="category-modal"><i class="ph ph-x"></i></button></div>
     <form id="cat-form" data-submit="album-save-cat" autocomplete="off">
@@ -231,7 +231,7 @@ View::start('after'); ?>
 </div>
 
 <!-- 批量移动照片 -->
-<div class="modal-overlay" id="move-modal">
+<div class="modal-overlay" id="move-modal" role="dialog" aria-modal="true">
   <div class="modal-content max-w-[520px]">
     <div class="modal-head"><h3>移动到其他相册</h3><button type="button" class="btn btn-outline btn-sm" data-action="close-modal" data-target="move-modal"><i class="ph ph-x"></i></button></div>
     <p class="text-xs text-hint font-hand mb-3" id="move-count-hint"></p>
@@ -242,12 +242,12 @@ View::start('after'); ?>
 </div>
 
 <!-- 封面选择器 -->
-<div class="modal-overlay" id="cover-modal">
+<div class="modal-overlay" id="cover-modal" role="dialog" aria-modal="true">
   <div class="modal-content max-w-[680px]">
     <div class="modal-head"><h3>选择封面</h3><button type="button" class="btn btn-outline btn-sm" data-action="close-modal" data-target="cover-modal"><i class="ph ph-x"></i></button></div>
     <div class="tab-bar mb-3">
-      <button type="button" class="tab-btn active" data-src="album" data-action="album-load-covers" data-src="album"><i class="ph ph-images mr-1"></i> 本相册照片</button>
-      <button type="button" class="tab-btn" data-src="drive" data-action="album-load-covers" data-src="drive"><i class="ph ph-hard-drives mr-1"></i> 网盘图片</button>
+      <button type="button" class="tab-btn active" data-action="album-load-covers" data-src="album"><i class="ph ph-images mr-1"></i> 本相册照片</button>
+      <button type="button" class="tab-btn" data-action="album-load-covers" data-src="drive"><i class="ph ph-hard-drives mr-1"></i> 网盘图片</button>
     </div>
     <div class="flex gap-2 mb-3 hidden" id="cover-search-wrap"><input type="search" class="form-input" id="cover-search" placeholder="搜索网盘图片文件名..." data-input="album-cover-search"><button type="button" class="btn btn-outline" data-action="album-load-covers" data-src="drive"><i class="ph ph-magnifying-glass"></i></button></div>
     <div class="cover-grid" id="cover-grid"></div>
@@ -257,7 +257,7 @@ View::start('after'); ?>
 </div>
 
 <!-- 目录浏览器（分类存储路径） -->
-<div class="modal-overlay" id="path-browser-modal">
+<div class="modal-overlay" id="path-browser-modal" role="dialog" aria-modal="true">
   <div class="modal-content">
     <div class="modal-head"><h3>选择存储目录</h3><button type="button" class="btn btn-outline btn-sm" data-action="close-modal" data-target="path-browser-modal"><i class="ph ph-x"></i></button></div>
     <div class="browser-path-bar">
@@ -278,7 +278,7 @@ View::start('after'); ?>
     </div>
   </div>
 </div>
-<script nonce="<?= e(App::cspNonce()) ?>">window.SY_ALBUM = <?= json_encode(['root' => $root, 'storeId' => $storeId], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?>;</script>
+<script type="application/json" id="sy-album-config"><?= json_encode(['root' => $root, 'storeId' => $storeId], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?php View::end(); ?>
 <main id="main-content" class="content tex-paper">
   <header class="admin-page-head">
@@ -391,7 +391,7 @@ View::start('after'); ?>
       <div class="admin-toolbar-actions">
         <div class="admin-search-box">
           <i class="ph ph-magnifying-glass"></i>
-          <input type="search" name="pq" value="<?= e($photoQ) ?>" placeholder="搜索照片..." class="form-input admin-search-input" maxlength="50" onsearch="if(!this.value && this.defaultValue) this.form.submit()">
+          <input type="search" name="pq" value="<?= e($photoQ) ?>" placeholder="搜索照片..." class="form-input admin-search-input" maxlength="50">
         </div>
         <?php if ($hasPhotoFilter): ?><a href="<?= e($base) ?>" class="btn admin-reset-btn"><i class="ph ph-arrow-counter-clockwise"></i> 重置</a><?php endif; ?>
       </div>

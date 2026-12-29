@@ -38,8 +38,11 @@ final class StorageController
             }
             $cfg[$f] = $v;
         }
-        if ($type === 'local' && $root === '/') {
-            $root = '/uploads/';
+        if ($type === 'local') {
+            if ($root === '/') {
+                $root = '/uploads/';
+            }
+            App::protectLocalUploadDir(SY_ROOT . '/' . trim($root, '/'));
         }
         return [$type, $name, $root, mb_substr(trim((string) ($_POST['remark'] ?? '')), 0, 200), $cfg];
     }

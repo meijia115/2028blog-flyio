@@ -9,7 +9,7 @@
  */
 $perm = ['public' => '<span class="perm-badge perm-public"><i class="ph ph-globe"></i> 公开</span>', 'private' => '<span class="perm-badge perm-private"><i class="ph ph-lock"></i> 私有</span>'];
 View::start('after'); ?>
-<div class="modal-overlay" id="edit-nav-cat-modal">
+<div class="modal-overlay" id="edit-nav-cat-modal" role="dialog" aria-modal="true">
   <div class="modal-content max-w-[520px]">
     <div class="modal-head"><h3 id="cat-modal-title">新增导航分类</h3><button type="button" class="btn btn-outline btn-sm" data-action="close-modal" data-target="edit-nav-cat-modal"><i class="ph ph-x"></i></button></div>
     <form id="cat-form" data-submit="nav-save-cat">
@@ -18,13 +18,13 @@ View::start('after'); ?>
       <div class="form-group mb-4"><label>英文标识（选填）</label><input type="text" class="form-input" name="slug" placeholder="留空自动生成，如：tools" maxlength="50"><p class="text-[10px] text-hint font-hand mt-1">用于唯一标识；留空则自动生成</p></div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
         <div class="form-group"><label>排序</label><input type="number" class="form-input" name="sort" value="<?= count($cats) + 1 ?>"></div>
-        <div class="form-group"><label>权限</label><select class="form-input" name="visibility"><option value="public">🌐 公开</option><option value="private">🔒 私有</option></select></div>
+        <div class="form-group"><label>权限</label><select class="form-input" name="visibility"><option value="public">公开 — 所有人可见</option><option value="private">私有 — 仅自己可见</option></select></div>
       </div>
       <div class="modal-foot"><button type="button" class="btn btn-outline" data-action="close-modal" data-target="edit-nav-cat-modal">取消</button><button type="submit" class="btn btn-primary"><i class="ph ph-check"></i> 保存</button></div>
     </form>
   </div>
 </div>
-<div class="modal-overlay" id="site-modal">
+<div class="modal-overlay" id="site-modal" role="dialog" aria-modal="true">
   <div class="modal-content max-w-[560px]">
     <div class="modal-head"><h3 id="site-modal-title">添加好站</h3><button type="button" class="btn btn-outline btn-sm" data-action="close-modal" data-target="site-modal"><i class="ph ph-x"></i></button></div>
     <form id="site-form" data-submit="nav-save-site" autocomplete="off">
@@ -56,13 +56,18 @@ View::start('after'); ?>
           <div class="icon-picker mt-2 hidden" id="icon-picker"><?php foreach ($icons as $ic): ?><button type="button" class="icon-opt" data-icon="<?= e($ic) ?>" data-action="nav-pick-icon"><i class="ph <?= e($ic) ?>"></i></button><?php endforeach; ?></div>
         </div>
         <label class="check-inline text-sm font-hand text-[#5d5d5d] mt-3"><input type="checkbox" name="refetch" value="1"> 重新获取网站图标</label>
+        <div class="form-group mt-3">
+          <label for="site-favicon-file">手动上传图标（选填 · 自动抓取失败时兜底）</label>
+          <input type="file" id="site-favicon-file" name="favicon_file" class="form-input" accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon,image/svg+xml,.ico">
+          <p class="text-[10px] text-hint font-hand mt-1">支持 PNG/JPG/WebP/GIF/ICO/SVG（≤ 512 KB），大图将自动缩放为 64×64 并以 Base64 存入数据库</p>
+        </div>
         <div class="text-[10px] text-hint font-hand mt-2"><i class="ph ph-info text-[#4a6b65] mr-1"></i> 网站图标由系统自动从网址获取，以 Base64 方式存入数据库，访客浏览时不再请求第三方网站</div>
       </div>
       <div class="modal-foot"><button type="button" class="btn btn-outline" data-action="close-modal" data-target="site-modal">取消</button><button type="submit" class="btn btn-primary"><i class="ph ph-check"></i> 保存</button></div>
     </form>
   </div>
 </div>
-<div class="modal-overlay" id="move-modal">
+<div class="modal-overlay" id="move-modal" role="dialog" aria-modal="true">
   <div class="modal-content max-w-[520px]">
     <div class="modal-head"><h3>移动到分类</h3><button type="button" class="btn btn-outline btn-sm" data-action="close-modal" data-target="move-modal"><i class="ph ph-x"></i></button></div>
     <p class="text-xs text-hint font-hand mb-3" id="move-count-hint"></p>
@@ -102,7 +107,7 @@ View::start('after'); ?>
       <tr id="site-filter-empty" class="empty-row hidden"><td colspan="8" class="text-center font-hand text-hint py-8">没有找到符合条件的好站。<button type="button" class="text-[#8b3a3a] underline ml-2 bg-transparent border-0 cursor-pointer font-hand" data-action="nav-reset-filter">重置筛选</button></td></tr>
       <?php foreach ($sites as $s): ?>
         <tr draggable="true" data-id="<?= (int) $s['id'] ?>" data-cat="<?= (int) $s['category_id'] ?>" data-search="<?= e(mb_strtolower($s['title'] . ' ' . $s['description'] . ' ' . $s['url'])) ?>"
-            data-json="<?= e(json_encode(['id' => (int) $s['id'], 'title' => $s['title'], 'url' => $s['url'], 'category_id' => (int) $s['category_id'], 'sort' => (int) $s['sort'], 'visibility' => $s['visibility'], 'description' => $s['description'], 'icon' => $s['icon']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
+            data-json="<?= e(json_encode(['id' => (int) $s['id'], 'title' => $s['title'], 'url' => $s['url'], 'category_id' => (int) $s['category_id'], 'sort' => (int) $s['sort'], 'visibility' => $s['visibility'], 'description' => $s['description'], 'icon' => $s['icon']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP)) ?>">
           <td class="col-chk"><input type="checkbox" value="<?= (int) $s['id'] ?>"></td>
           <td class="drag-handle col-drag" title="拖动排序"><i class="ph ph-dots-six-vertical"></i></td>
           <td class="col-title"><div class="flex items-center gap-2"><?php if ((string) $s['favicon'] !== ''): ?><img src="<?= e($s['favicon']) ?>" alt="" class="site-favicon-sm" width="18" height="18" decoding="async"><?php else: ?><i class="ph <?= e($s['icon'] ?: 'ph-globe-simple') ?> text-[#bfa57d]"></i><?php endif; ?><span class="font-serif font-bold"><?= e($s['title']) ?></span></div><?php if ((string) $s['description'] !== ''): ?><div class="text-xs text-hint font-hand mt-0.5"><?= e($s['description']) ?></div><?php endif; ?></td>
@@ -129,7 +134,7 @@ View::start('after'); ?>
       <tbody>
       <?php if (!$cats): ?><tr class="empty-row"><td colspan="7" class="text-center font-hand text-hint py-8">还没有分类，点击右上角「新增分类」添加。</td></tr><?php endif; ?>
       <?php foreach ($cats as $c): ?>
-        <tr data-json="<?= e(json_encode(['id' => (int) $c['id'], 'name' => $c['name'], 'slug' => $c['slug'], 'sort' => (int) $c['sort'], 'visibility' => $c['visibility']], JSON_UNESCAPED_UNICODE)) ?>">
+        <tr data-json="<?= e(json_encode(['id' => (int) $c['id'], 'name' => $c['name'], 'slug' => $c['slug'], 'sort' => (int) $c['sort'], 'visibility' => $c['visibility']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP)) ?>">
           <td class="col-chk"><input type="checkbox" value="<?= (int) $c['id'] ?>"></td><td class="font-serif font-bold col-title"><?= e($c['name']) ?></td><td class="col-slug"><span class="tag tag-red"><?= e($c['slug']) ?></span></td><td class="col-sort col-meta" data-label="排序"><?= (int) $c['sort'] ?></td><td class="col-count col-meta" data-label="好站"><?= (int) ($counts[(int) $c['id']] ?? 0) ?></td>
           <td class="whitespace-nowrap col-perm"><?= $perm[$c['visibility'] === 'private' ? 'private' : 'public'] ?></td>
           <td class="admin-actions-cell"><button type="button" class="btn btn-outline btn-sm" data-action="nav-open-cat" data-edit="1"><i class="ph ph-pencil"></i> 编辑</button><button type="button" class="btn btn-danger btn-sm" data-action="nav-delete-cats" data-id="<?= (int) $c['id'] ?>" title="删除"><i class="ph ph-trash"></i></button></td>

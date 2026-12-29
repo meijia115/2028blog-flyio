@@ -168,17 +168,51 @@ final class DB
         }
     }
 
-    /** 分页取数：返回 [rows, total, page, pages]（COUNT 查询自动剥离 ORDER BY，兼容 ONLY_FULL_GROUP_BY） */
+    /** 分页取数：返回 [rows, total, page, pages]（COUNT 查询自动剥离顶层 ORDER BY，兼容带括号表达式与 ONLY_FULL_GROUP_BY） */
     public static function paginate(string $select, string $from, array $params, int $page, int $perPage): array
     {
         $perPage = max(1, min(100, $perPage));
-        $countFrom = preg_replace('/\s+ORDER\s+BY\s+[^()]*$/is', '', $from);
+        $countFrom = self::stripTrailingOrderBy($from);
         $total = (int) self::val('SELECT COUNT(*) ' . $countFrom, $params);
         $pages = max(1, (int) ceil($total / $perPage));
         $page = max(1, min($page, $pages));
         $offset = ($page - 1) * $perPage;
         $rows = self::all($select . ' ' . $from . ' LIMIT ' . (int) $perPage . ' OFFSET ' . (int) $offset, $params);
         return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages];
+    }
+
+    /** 剥离 SQL 末尾顶层 ORDER BY 子句（括号深度为 0），避免 COALESCE()/CASE() 等导致正则失配 */
+    private static function stripTrailingOrderBy(string $sql): string
+    {
+        $len = strlen($sql);
+        $depth = 0;
+        $inStr = '';
+        $lastOrderPos = -1;
+        for ($i = 0; $i < $len; $i++) {
+            $ch = $sql[$i];
+            if ($inStr !== '') {
+                if ($ch === '\\' && $i + 1 < $len) {
+                    $i++;
+                } elseif ($ch === $inStr) {
+                    $inStr = '';
+                }
+                continue;
+            }
+            if ($ch === "'" || $ch === '"') {
+                $inStr = $ch;
+                continue;
+            }
+            if ($ch === '(') {
+                $depth++;
+            } elseif ($ch === ')') {
+                $depth = max(0, $depth - 1);
+            } elseif ($depth === 0 && ($ch === 'o' || $ch === 'O')) {
+                if ($i > 0 && ctype_space($sql[$i - 1]) && preg_match('/^ORDER\s+BY\s+/i', substr($sql, $i))) {
+                    $lastOrderPos = $i;
+                }
+            }
+        }
+        return $lastOrderPos >= 0 ? rtrim(substr($sql, 0, $lastOrderPos)) : $sql;
     }
 
     /** 按分组键切片分页（默认按数字键倒序，保留原始键名） */

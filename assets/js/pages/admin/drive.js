@@ -1,6 +1,10 @@
 /* 网盘管理 页面脚本（普通上传 + S3 分片直传） */
 (function (global) {
   var U = SY.api;
+  var driveCollections = global.SY_DRIVE_COLLECTIONS || (typeof global.readJsonConfig === 'function' ? global.readJsonConfig('sy-drive-collections') : null) || {};
+  var driveBrowseCfg = global.SY_DRIVE_BROWSE || (typeof global.readJsonConfig === 'function' ? global.readJsonConfig('sy-drive-browse') : null) || {};
+  global.SY_DRIVE_COLLECTIONS = driveCollections;
+  global.SY_DRIVE_BROWSE = driveBrowseCfg;
   var ROOT = (document.getElementById('upload-path') || {}).textContent || '/drive/';
   function reload(r) { syReload(r, 600); }
   var checked = function (scope) {
@@ -476,10 +480,10 @@
     }
   };
   var browseState = {
-    sid: (global.SY_DRIVE_BROWSE && global.SY_DRIVE_BROWSE.boundStorageId) || 0,
-    boundSid: (global.SY_DRIVE_BROWSE && global.SY_DRIVE_BROWSE.boundStorageId) || 0,
-    defaultRoot: (global.SY_DRIVE_BROWSE && global.SY_DRIVE_BROWSE.root) || '/',
-    path: (global.SY_DRIVE_BROWSE && global.SY_DRIVE_BROWSE.root) || '/',
+    sid: driveBrowseCfg.boundStorageId || 0,
+    boundSid: driveBrowseCfg.boundStorageId || 0,
+    defaultRoot: driveBrowseCfg.root || '/',
+    path: driveBrowseCfg.root || '/',
     loaded: false,
     importing: false,
     autoFilledCol: '',

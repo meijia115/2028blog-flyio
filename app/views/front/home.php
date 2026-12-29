@@ -10,6 +10,7 @@
 <main id="main-content" class="flex-1 flex flex-col tex-paper p-6 md:p-12 shadow-[inset_15px_0_20px_-10px_rgba(0,0,0,0.1)] relative">
   
   <span class="watermark watermark-tl" aria-hidden="true">惑</span>
+  <span class="watermark watermark-br" aria-hidden="true">印</span>
 
   <header class="page-header page-header-home relative z-10">
     <?php list($cnYear, $cnLunar) = Lunar::heading(); ?>
@@ -40,6 +41,7 @@
     <div class="card-category"><?php if ($p['is_pinned']): ?><span class="tag tag-yellow mr-1">置顶</span> <?php endif; ?><?= e(Time::dot($p['published_at'])) ?> · <?= e($p['category_name'] ?: module_name('posts')) ?></div>
     <h4 title="<?= e($p['title']) ?>"><?= e($p['title']) ?></h4>
     <p><?= e($p['excerpt']) ?></p>
+    <span class="recent-card-more" aria-hidden="true">展卷阅读 <i class="ph ph-arrow-right"></i></span>
   </a>
 <?php endforeach; ?>
 </div>
@@ -49,11 +51,11 @@
   <a href="<?= url('albums', []) ?>" class="home-more-link">全部<?= e(module_name('albums')) ?> <i class="ph ph-arrow-right"></i></a>
 </div>
 <div class="recent-grid">
-<?php foreach ($albums as $al): ?>
+<?php foreach (array_values($albums) as $ai => $al): ?>
   <a href="<?= url('album', ['slug' => $al['slug']]) ?>" class="recent-card recent-album">
     <?php $alExcerpt = (string) (Markdown::excerpt((string) $al['description'], 40) ?: ($al['location'] ?: '')); ?>
     <div class="recent-album-cover">
-      <img src="<?= e(Album::cover($al)) ?>" alt="<?= e($al['title']) ?>" width="640" height="360" loading="eager" fetchpriority="high" decoding="async">
+      <img src="<?= e(Album::cover($al)) ?>" alt="<?= e($al['title']) ?>" width="640" height="360"<?= $ai === 0 ? ' loading="eager" fetchpriority="high"' : ' loading="lazy"' ?> decoding="async">
       <div class="recent-album-overlay">
         <div class="card-category"><?= e(Album::formatShort($al)) ?> · <?= e($al['category_name'] ?: module_name('albums')) ?> · 共 <?= (int) ($al['visible_photo_count'] ?? $al['photo_count']) ?> 张</div>
         <h4 title="<?= e($al['title']) ?>"><?= e($al['title']) ?></h4>

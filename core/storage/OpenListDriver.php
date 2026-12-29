@@ -41,10 +41,12 @@ final class OpenListDriver implements StorageInterface
         if ($this->username === '') {
             throw new RuntimeException('请填写 OpenList 的 Token，或填写用户名和密码');
         }
-        $cacheFile = SY_DATA . '/cache/openlist-' . $this->id . '-' . substr(md5($this->url . $this->username), 0, 8) . '.php';
+        $cacheFile = SY_DATA . '/cache/openlist-' . $this->id . '-' . substr(hash('sha256', $this->url . '|' . $this->username . '|' . $this->password), 0, 12) . '.json';
         if (!$refresh && is_file($cacheFile)) {
-            $c = @include $cacheFile;
-            if (is_array($c) && ($c['exp'] ?? 0) > time()) {
+            $raw = (string) @file_get_contents($cacheFile);
+            $plain = $raw !== '' && strpos($raw, Secret::PREFIX) === 0 ? Secret::decrypt($raw) : '';
+            $c = $plain !== '' ? json_decode($plain, true) : null;
+            if (is_array($c) && ($c['exp'] ?? 0) > time() && !empty($c['token'])) {
                 return (string) $c['token'];
             }
         }
@@ -54,7 +56,12 @@ final class OpenListDriver implements StorageInterface
             throw new RuntimeException('OpenList 登录失败：未返回 token');
         }
         @mkdir(dirname($cacheFile), 0700, true);
-        @file_put_contents($cacheFile, '<?php return ' . var_export(['token' => $token, 'exp' => time() + 86400], true) . ';');
+        $enc = Secret::encrypt((string) json_encode(['token' => $token, 'exp' => time() + 86400]));
+        $tmpFile = $cacheFile . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (@file_put_contents($tmpFile, $enc, LOCK_EX) !== false) {
+            @chmod($tmpFile, 0600);
+            @rename($tmpFile, $cacheFile);
+        }
         return $token;
     }
 
@@ -74,7 +81,7 @@ final class OpenListDriver implements StorageInterface
             throw new RuntimeException('OpenList 返回异常（HTTP ' . $r['status'] . '），请检查地址是否正确');
         }
         $code = (int) ($data['code'] ?? 0);
-        if ($code === 401 && $auth && $this->token === '' && empty($extraHeaders['X-Retry'])) {
+        if (($r['status'] === 401 || $code === 401) && $auth && $this->token === '' && empty($extraHeaders['X-Retry'])) {
             // 缓存的 token 过期：重新登录再试一次
             $this->token(true);
             return $this->raw($method, $api, $json, true, $extraHeaders + ['X-Retry' => '1'], $inFile, $timeout);

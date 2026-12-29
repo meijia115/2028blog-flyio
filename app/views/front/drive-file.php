@@ -139,10 +139,8 @@ View::start('after');
 
   <?php View::partial('comments', ['type' => 'drive', 'id' => (int) $file['id'], 'heading' => '读者留笺', 'placeholder' => '先生/女士 若有心得或疑问，请在此挥毫...']); ?>
 </main>
-<script nonce="<?= e(App::cspNonce()) ?>">
-window.SY_DRIVE_FILE = <?= json_encode([
+<script type="application/json" id="sy-drive-file-config"><?= json_encode([
     'current'    => $fileMeta,
     'playlist'   => $playlist,
     'collection' => $collectionName,
-], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
-</script>
+], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>

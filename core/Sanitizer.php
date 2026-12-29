@@ -24,9 +24,10 @@ final class Sanitizer
         if (!class_exists('DOMDocument')) {
             return self::fallback($html);
         }
+        $html = str_replace("\0", '', $html);
         $doc = new DOMDocument('1.0', 'UTF-8');
         $prev = libxml_use_internal_errors(true);
-        $doc->loadHTML('<?xml encoding="UTF-8"><div id="sy-root">' . $html . '</div>', LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+        $doc->loadHTML('<?xml encoding="UTF-8"><div id="sy-root">' . $html . '</div>', LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD | LIBXML_NONET);
         libxml_clear_errors();
         libxml_use_internal_errors($prev);
 
@@ -111,6 +112,8 @@ final class Sanitizer
                 if (preg_match('#^(https?:)?//#i', $href)) {
                     $child->setAttribute('target', '_blank');
                     $child->setAttribute('rel', 'noopener nofollow');
+                } elseif (strtolower($child->getAttribute('target')) === '_blank') {
+                    $child->setAttribute('rel', 'noopener');
                 }
             }
             if ($tag === 'img' && !$child->hasAttribute('loading')) {

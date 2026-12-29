@@ -65,7 +65,10 @@ final class Lunar
         if ($y < 1900 || $y > 2100) {
             return null;
         }
-        $offset = (int) floor((gmmktime(0, 0, 0, $m, $d, $y) - gmmktime(0, 0, 0, 1, 31, 1900)) / 86400);
+        $baseDt = new DateTimeImmutable('1900-01-31', new DateTimeZone('UTC'));
+        $curDt = new DateTimeImmutable(sprintf('%04d-%02d-%02d', $y, $m, $d), new DateTimeZone('UTC'));
+        $diff = $baseDt->diff($curDt);
+        $offset = $diff->invert ? -1 : (int) $diff->days;
         if ($offset < 0) {
             return null;
         }

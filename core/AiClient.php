@@ -446,43 +446,52 @@ final class AiClient
             return "[[SY_TOKEN_{$id}]]";
         };
 
+        $orig = $text;
+        $applyStep = static function (string $input, string $pattern, callable $cb) use ($orig): string {
+            $out = preg_replace_callback($pattern, $cb, $input);
+            if ($out === null || preg_last_error() !== PREG_NO_ERROR) {
+                return $input;
+            }
+            return $out;
+        };
+
         // 1. fenced 代码块（``` / ~~~）
-        $text = (string) preg_replace_callback(
+        $text = $applyStep(
+            $text,
             '/(?m)^[ \t]*(`{3,}|~{3,})[^\r\n]*\r?\n(?:[\s\S]*?\r?\n)?[ \t]*\1[ \t]*$/',
             static function (array $m) use ($push): string {
                 return $push($m[0]);
-            },
-            $text
+            }
         );
 
         // 2. 行内代码（`code` 或 ``code``）
-        $text = (string) preg_replace_callback(
+        $text = $applyStep(
+            $text,
             '/(`+)([^\r\n`]+?)\1/',
             static function (array $m) use ($push): string {
                 return $push($m[0]);
-            },
-            $text
+            }
         );
 
         // 3. HTML 媒体标签（<img> / <audio> / <video> / <iframe>）
-        $text = (string) preg_replace_callback(
+        $text = $applyStep(
+            $text,
             '/<(?:audio|video|iframe)\b[^>]*>[\s\S]*?<\/(?:audio|video|iframe)>|<img\b[^>]*\/?>/i',
             static function (array $m) use ($push): string {
                 return $push($m[0]);
-            },
-            $text
+            }
         );
 
         // 4. Markdown 图片、图片链接 [![alt](img)](href) 与普通/下载链接 [text](url)
-        $text = (string) preg_replace_callback(
+        $text = $applyStep(
+            $text,
             '/!\[[^\r\n\]]*\]\((?:[^()\r\n]|\([^)\r\n]*\))+\)|\[(?:!\[[^\r\n\]]*\]\((?:[^()\r\n]|\([^)\r\n]*\))+\)|[^\r\n\[\]])+\]\((?:[^()\r\n]|\([^)\r\n]*\))+\)/',
             static function (array $m) use ($push): string {
                 return $push($m[0]);
-            },
-            $text
+            }
         );
 
-        return $text;
+        return $text !== '' || $orig === '' ? $text : $orig;
     }
 
     /**
@@ -560,7 +569,7 @@ final class AiClient
             'systemInstruction' => ['parts' => [['text' => $sys]]],
             'contents'          => [['role' => 'user', 'parts' => [['text' => $usr]]]],
             'generationConfig'  => ['temperature' => $temp],
-        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 
         $resp = self::postJson($url, [
             'Content-Type'   => 'application/json',
@@ -623,7 +632,7 @@ final class AiClient
                 ['role' => 'user', 'content' => $usr],
             ],
             'temperature' => $temp,
-        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 
         $resp = self::postJson($url, [
             'Content-Type'  => 'application/json',
@@ -659,7 +668,7 @@ final class AiClient
                 ['role' => 'user', 'content' => $usr],
             ],
             'temperature' => $temp,
-        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 
         $resp = self::postJson($url, [
             'Content-Type'  => 'application/json',

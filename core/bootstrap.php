@@ -8,7 +8,7 @@ if (PHP_VERSION_ID < 70400) {
     exit('岁月博客需要 PHP 7.4 或更高版本，当前版本：' . PHP_VERSION);
 }
 
-define('SY_VERSION', '1.2.19');
+define('SY_VERSION', '1.2.20');
 define('SY_DATA', SY_ROOT . '/data');
 $syConfigPath = getenv('SY_CONFIG_PATH');
 if ($syConfigPath === false || $syConfigPath === '') {

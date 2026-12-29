@@ -18,6 +18,9 @@ final class Request
 
     public static function ip(): string
     {
+        if (self::ipHeaderMode() === 'direct') {
+            return false;
+        }
         $remote = self::normalizeIpCandidate((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
         if ($remote === '') {
             $remote = '0.0.0.0';
@@ -31,12 +34,13 @@ final class Request
             return $cand !== '' ? $cand : $remote;
         }
         if ($mode === 'nginx') {
-            $cand = self::normalizeIpCandidate((string) ($_SERVER['HTTP_X_REAL_IP'] ?? ''));
-            if ($cand !== '' && !self::isTrustedProxy($cand)) {
-                return $cand;
+            $rawReal = trim((string) ($_SERVER['HTTP_X_REAL_IP'] ?? ''));
+            if ($rawReal !== '') {
+                $cand = self::normalizeIpCandidate($rawReal);
+                return ($cand !== '' && !self::isTrustedProxy($cand)) ? $cand : $remote;
             }
         }
-        // nginx 兜底或 xff 模式：严格从右向左剔除可信代理
+        // xff 模式（或 nginx 模式未收到 X-Real-IP）：严格从右向左剔除可信代理
         $xff = (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '');
         if ($xff !== '') {
             $cands = [];
@@ -89,7 +93,36 @@ final class Request
                 $v = $m[1];
             }
         }
-        return filter_var($v, FILTER_VALIDATE_IP) !== false ? $v : '';
+        if (filter_var($v, FILTER_VALIDATE_IP) === false) {
+            return '';
+        }
+        $bin = @inet_pton($v);
+        if ($bin !== false) {
+            if (strlen($bin) === 16 && substr($bin, 0, 12) === str_repeat("\x00", 10) . "\xff\xff") {
+                $v4 = @inet_ntop(substr($bin, 12, 4));
+                if ($v4 !== false) {
+                    return $v4;
+                }
+            }
+            $canon = @inet_ntop($bin);
+            if ($canon !== false) {
+                return $canon;
+            }
+        }
+        return $v;
+    }
+
+    /** 限速键用 IP 归一化（IPv6 归并到 /64 前缀，防单用户轮换地址绕过限速） */
+    public static function rateKeyIp(?string $ip = null): string
+    {
+        $raw = $ip !== null ? self::normalizeIpCandidate($ip) : self::ip();
+        $bin = @inet_pton($raw);
+        if ($bin !== false && strlen($bin) === 16) {
+            $prefix = substr($bin, 0, 8) . str_repeat("\x00", 8);
+            $net = @inet_ntop($prefix);
+            return ($net !== false ? $net : $raw) . '/64';
+        }
+        return $raw !== '' ? $raw : '0.0.0.0';
     }
 
     public static function isHttps(): bool
@@ -99,6 +132,9 @@ final class Request
         }
         if ((string) ($_SERVER['SERVER_PORT'] ?? '') === '443') {
             return true;
+        }
+        if (self::ipHeaderMode() === 'direct') {
+            return false;
         }
         $remote = self::normalizeIpCandidate((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
         if ($remote !== '' && self::isTrustedProxy($remote)) {
@@ -173,11 +209,8 @@ final class Request
         }
         foreach ($rules as $rule) {
             $rule = trim((string) $rule);
-            if ($rule === '') {
+            if ($rule === '' || $rule === '*') {
                 continue;
-            }
-            if ($rule === '*') {
-                return true;
             }
             if (self::ipInRange($ip, $rule)) {
                 return true;

@@ -99,8 +99,24 @@
   };
   global.saveSite = function (f) {
     var b = f.querySelector('button[type="submit"]');
+    var fileInp = f.querySelector('input[name="favicon_file"]');
+    var hasFile = fileInp && fileInp.files && fileInp.files.length > 0;
     b.disabled = true;
-    apiPost(U.navSiteSave, data(f)).then(function (r) { b.disabled = false; reload(r); });
+    var req;
+    if (hasFile) {
+      var fd = new FormData(f);
+      req = ensureCsrf().then(function (tok) {
+        return fetch(U.navSiteSave, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'X-CSRF-Token': tok, 'Accept': 'application/json' },
+          body: fd
+        }).then(function (res) { return res.json(); });
+      });
+    } else {
+      req = apiPost(U.navSiteSave, data(f));
+    }
+    req.then(function (r) { b.disabled = false; reload(r); }).catch(function () { b.disabled = false; showToast('保存失败，请稍后重试', 'error'); });
     return false;
   };
   global.deleteSites = function (ids) { siteBatch.deleteIds(ids); };

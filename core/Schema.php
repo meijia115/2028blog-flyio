@@ -6,7 +6,7 @@
 final class Schema
 {
     /** 表结构版本：每次增减字段都要 +1，升级时自动补齐 */
-    const VERSION = 9;
+    const VERSION = 10;
 
     public static function tables(): array
     {
@@ -16,7 +16,7 @@ final class Schema
                 'cols' => [
                     'id' => 'pk', 'username' => 'str:50', 'password_hash' => 'str:255',
                     'remember_token' => 'str:64|null', 'last_login_at' => 'datetime|null',
-                    'totp_secret' => 'str:255|null', 'totp_enabled' => 'bool|default:0', 'totp_recovery' => 'text|null',
+                    'totp_secret' => 'str:255|null', 'totp_enabled' => 'bool|default:0', 'totp_recovery' => 'text|null', 'totp_last_step' => 'bigint|default:0',
                 ] + $ts,
                 'unique' => [['username']],
             ],
@@ -27,7 +27,7 @@ final class Schema
                     'created_at' => 'datetime|null', 'last_seen_at' => 'datetime|null', 'expires_at' => 'datetime|null',
                 ],
                 'unique' => [['session_hash']],
-                'index' => [['user_id', 'last_seen_at']],
+                'index' => [['user_id', 'last_seen_at'], ['expires_at']],
             ],
             'settings' => [
                 'cols' => ['id' => 'pk', 'name' => 'str:100', 'value' => 'longtext|null'],
@@ -51,14 +51,14 @@ final class Schema
                     'is_pinned' => 'bool|default:0', 'weather' => 'str:20|null', 'mood' => 'str:20|null',
                     'views' => 'int|default:0', 'comment_count' => 'int|default:0', 'published_at' => 'datetime|null',
                 ] + $ts,
-                'index' => [['status', 'visibility', 'published_at'], ['category_id'], ['is_pinned']],
+                'index' => [['status', 'visibility', 'published_at'], ['status', 'is_pinned', 'published_at'], ['status', 'visibility', 'category_id', 'published_at'], ['category_id'], ['is_pinned']],
             ],
             'attachments' => [
                 'cols' => [
                     'id' => 'pk', 'owner_type' => 'str:20', 'owner_id' => 'int|default:0', 'storage_id' => 'int|default:0',
-                    'path' => 'str:500', 'name' => 'str:255', 'size' => 'bigint|default:0', 'mime' => 'str:100|null',
+                    'path' => 'str:500', 'path_hash' => 'str:64|null', 'name' => 'str:255', 'size' => 'bigint|default:0', 'mime' => 'str:100|null',
                 ] + $ts,
-                'index' => [['owner_type', 'owner_id']],
+                'index' => [['owner_type', 'owner_id'], ['storage_id', 'path_hash']],
             ],
             'albums' => [
                 'cols' => [
@@ -66,9 +66,9 @@ final class Schema
                     'subdir' => 'str:255|null', 'album_date' => 'str:20|null', 'location' => 'str:200|null',
                     'description' => 'text|null', 'cover_photo_id' => 'int|default:0', 'cover_url' => 'str:500|null',
                     'visibility' => 'str:10|default:public', 'password_hash' => 'str:255|null', 'sort' => 'int|default:0',
-                    'photo_count' => 'int|default:0', 'comment_count' => 'int|default:0',
+                    'photo_count' => 'int|default:0', 'visible_photo_count' => 'int|default:0', 'comment_count' => 'int|default:0',
                 ] + $ts,
-                'index' => [['category_id'], ['visibility', 'album_date']],
+                'index' => [['category_id', 'sort'], ['visibility', 'album_date'], ['visibility', 'sort', 'album_date']],
                 'unique' => [['slug']],
             ],
             'photos' => [
@@ -78,7 +78,7 @@ final class Schema
                     'exif' => 'text|null', 'width' => 'int|default:0', 'height' => 'int|default:0',
                     'size' => 'bigint|default:0', 'sort' => 'int|default:0', 'is_hidden' => 'int|default:0', 'taken_at' => 'datetime|null',
                 ] + $ts,
-                'index' => [['album_id', 'sort'], ['album_id', 'is_hidden'], ['storage_id', 'path_hash']],
+                'index' => [['album_id', 'sort'], ['album_id', 'is_hidden', 'sort', 'id'], ['storage_id', 'path_hash']],
             ],
             'drive_files' => [
                 'cols' => [
@@ -89,7 +89,7 @@ final class Schema
                     'downloads' => 'int|default:0', 'share_token' => 'str:64|null', 'sort' => 'int|default:0',
                     'is_hidden' => 'int|default:0', 'comment_count' => 'int|default:0',
                 ] + $ts,
-                'index' => [['category_id', 'sort'], ['visibility'], ['category_id', 'collection'], ['category_id', 'is_hidden'], ['storage_id', 'path_hash']],
+                'index' => [['category_id', 'sort'], ['visibility'], ['category_id', 'collection'], ['category_id', 'is_hidden', 'sort', 'id'], ['storage_id', 'path_hash']],
             ],
             'comments' => [
                 'cols' => [
@@ -98,7 +98,7 @@ final class Schema
                     'ip' => 'str:45|null', 'ua' => 'str:255|null', 'status' => 'str:10|default:approved',
                     'is_read' => 'bool|default:0', 'is_admin' => 'bool|default:0', 'is_private' => 'bool|default:0',
                 ] + $ts,
-                'index' => [['target_type', 'target_id', 'status'], ['parent_id'], ['is_read'], ['ip', 'created_at']],
+                'index' => [['target_type', 'target_id', 'status'], ['target_type', 'status', 'created_at'], ['status', 'created_at'], ['parent_id'], ['is_read'], ['ip', 'created_at']],
             ],
             'nav_sites' => [
                 'cols' => [
@@ -121,7 +121,7 @@ final class Schema
                     'deleted_at'   => 'datetime|null',
                     'sort'         => 'int|default:0',
                 ] + $ts,
-                'index' => [['quadrant', 'sort'], ['deleted_at']],
+                'index' => [['quadrant', 'sort'], ['deleted_at', 'done', 'quadrant', 'sort']],
             ],
             'storages' => [
                 'cols' => [
@@ -139,11 +139,11 @@ final class Schema
                     'path' => 'str:500', 'type' => 'str:10|default:auto', 'status' => 'str:10|default:ok',
                     'message' => 'str:500|null', 'created_at' => 'datetime|null',
                 ],
-                'index' => [['created_at']],
+                'index' => [['created_at'], ['status', 'created_at']],
             ],
             'login_attempts' => [
                 'cols' => ['id' => 'pk', 'ip' => 'str:64', 'created_at' => 'datetime|null'],
-                'index' => [['ip', 'created_at']],
+                'index' => [['ip', 'created_at'], ['created_at']],
             ],
         ];
     }
@@ -257,10 +257,28 @@ final class Schema
         if ($tsSec !== '' && strpos($tsSec, Secret::PREFIX) !== 0) {
             Settings::set('turnstile_secret_key', Secret::encrypt($tsSec));
         }
-        // v6：为历史照片与网盘记录回填 path_hash（避免 SQL 方言差异，PHP 分批计算）
+        // v6/v10：为历史照片、网盘与附件记录回填 path_hash，规范化 is_hidden，并回填 albums.visible_photo_count
         self::backfillPathHashes('photos');
         self::backfillPathHashes('drive_files');
+        self::backfillPathHashes('attachments');
+        try {
+            $pdo->exec('UPDATE ' . DB::t('photos') . ' SET is_hidden = 0 WHERE is_hidden IS NULL');
+            $pdo->exec('UPDATE ' . DB::t('drive_files') . ' SET is_hidden = 0 WHERE is_hidden IS NULL');
+            self::backfillVisiblePhotoCounts();
+        } catch (Throwable $e) {
+            App::log('v10 数据回填警告：' . $e->getMessage());
+        }
         Settings::set('db_version', (string) self::VERSION);
+    }
+
+    /** 回填各相册的可见照片数 visible_photo_count（供访客端免子查询统计） */
+    private static function backfillVisiblePhotoCounts(): void
+    {
+        $aTbl = DB::t('albums');
+        $pTbl = DB::t('photos');
+        DB::pdo()->exec(
+            "UPDATE {$aTbl} SET visible_photo_count = (SELECT COUNT(*) FROM {$pTbl} p WHERE p.album_id = {$aTbl}.id AND p.is_hidden = 0)"
+        );
     }
 
     /** 分批为缺少 path_hash 的存量记录回填归一化 SHA-256 哈希 */

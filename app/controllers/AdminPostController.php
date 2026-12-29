@@ -283,7 +283,7 @@ final class AdminPostController
             Api::fail('尚未配置或启用 AI 写作助手，请先前往「系统设置 → AI 助手」配置');
         }
         // 关键：发往外部 AI 前关闭会话文件锁，防止编辑器自动保存并发阻塞
-        session_write_close();
+        Session::release();
         @set_time_limit(60);
         try {
             $res = AiClient::assist($task, $input, $cfg);

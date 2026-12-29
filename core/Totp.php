@@ -70,8 +70,8 @@ final class Totp
         }
         $ts = $timestamp ?? time();
         $counter = (int) floor($ts / max(1, $period));
-        $hi = ($counter >> 32) & 0xFFFFFFFF;
-        $lo = $counter & 0xFFFFFFFF;
+        $hi = PHP_INT_SIZE >= 8 ? (($counter >> 32) & 0xFFFFFFFF) : (int) floor($counter / 4294967296);
+        $lo = (int) ($counter - ((float) $hi * 4294967296));
         $binCounter = pack('NN', $hi, $lo);
         $hash = hash_hmac($algo, $binCounter, $key, true);
         $offset = ord($hash[strlen($hash) - 1]) & 0x0F;
@@ -85,22 +85,30 @@ final class Totp
         return str_pad((string) ($value % $mod), $digits, '0', STR_PAD_LEFT);
     }
 
-    /** 校验 6 位动态码（允许前后 $window 个时间步漂移，恒定时间比较） */
-    public static function verify(string $secret, string $input, int $window = 1, ?int $timestamp = null, int $period = 30, int $digits = 6): bool
+    /** 校验 6 位动态码并返回命中的时间步（未命中返回 null；防 RFC 6238 §5.2 重放） */
+    public static function verifyStep(string $secret, string $input, int $window = 1, ?int $timestamp = null, int $period = 30, int $digits = 6): ?int
     {
         $code = (string) preg_replace('/\s+/', '', $input);
         if (!preg_match('/^\d{' . $digits . '}$/', $code)) {
-            return false;
+            return null;
         }
         $ts = $timestamp ?? time();
-        $matched = false;
+        $step = (int) floor($ts / max(1, $period));
+        $matchedStep = null;
         for ($i = -$window; $i <= $window; $i++) {
-            $cand = self::code($secret, $ts + $i * $period, $period, $digits);
+            $candStep = $step + $i;
+            $cand = self::code($secret, $candStep * $period, $period, $digits);
             if ($cand !== '' && hash_equals($cand, $code)) {
-                $matched = true;
+                $matchedStep = $candStep;
             }
         }
-        return $matched;
+        return $matchedStep;
+    }
+
+    /** 校验 6 位动态码（允许前后 $window 个时间步漂移，恒定时间比较） */
+    public static function verify(string $secret, string $input, int $window = 1, ?int $timestamp = null, int $period = 30, int $digits = 6): bool
+    {
+        return self::verifyStep($secret, $input, $window, $timestamp, $period, $digits) !== null;
     }
 
     /** 构造标准 otpauth://totp/... URI */

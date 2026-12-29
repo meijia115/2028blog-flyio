@@ -8,7 +8,9 @@ final class Installer
     public static function run(): void
     {
         header('Content-Type: text/html; charset=utf-8');
+        header('X-Content-Type-Options: nosniff');
         header('X-Frame-Options: DENY');
+        header('Referrer-Policy: strict-origin-when-cross-origin');
         header('Cache-Control: no-store');
 
         if (App::installed() || is_file(SY_DATA . '/install.lock')) {
@@ -16,11 +18,19 @@ final class Installer
             return;
         }
 
-        // 安装期间用临时会话保存填写内容
-        ini_set('session.use_strict_mode', '1');
+        // 安装期间用临时会话存入 data/sessions（避免共享 /tmp 泄露数据库密码）
+        $sessDir = SY_DATA . '/sessions';
+        if (!is_dir($sessDir)) {
+            @mkdir($sessDir, 0700, true);
+        }
+        if (is_dir($sessDir) && is_writable($sessDir)) {
+            @session_save_path($sessDir);
+        }
+        @ini_set('session.use_strict_mode', '1');
+        @ini_set('session.use_only_cookies', '1');
         session_name('SYINSTALL');
         session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => Request::isHttps()]);
-        session_start();
+        @session_start();
 
         $step = max(1, min(4, (int) ($_GET['step'] ?? 1)));
         $error = '';
@@ -89,6 +99,9 @@ final class Installer
                 extension_loaded('gd') || extension_loaded('imagick'), false],
             ['exif', '推荐（读取照片参数）', extension_loaded('exif') ? '已安装' : '未安装', extension_loaded('exif'), false],
             ['zlib', '推荐（压缩备份）', extension_loaded('zlib') ? '已安装' : '未安装', extension_loaded('zlib'), false],
+            ['zip', '推荐（备份附件/导出 Markdown ZIP）', class_exists('ZipArchive') ? '已安装' : '未安装', class_exists('ZipArchive'), false],
+            ['fileinfo', '推荐（精准识别上传文件类型）', extension_loaded('fileinfo') ? '已安装' : '未安装', extension_loaded('fileinfo'), false],
+            ['dom / libxml', '推荐（安全清洗正文 HTML）', (class_exists('DOMDocument') && extension_loaded('libxml')) ? '已安装' : '未安装', class_exists('DOMDocument') && extension_loaded('libxml'), false],
             ['配置目录可写', '生成 config.php', is_writable(dirname(SY_CONFIG)) ? '可写' : '不可写', is_writable(dirname(SY_CONFIG)), true],
             ['data/ 目录可写', '数据库、日志、会话', $writable('data') ? '可写' : '不可写', $writable('data'), true],
             ['uploads/ 目录可写', '本机存储', $writable('uploads') ? '可写' : '不可写', $writable('uploads'), true],
@@ -116,9 +129,9 @@ final class Installer
             throw new RuntimeException('表前缀只能使用字母、数字、下划线，并以字母开头');
         }
         if ($driver === 'sqlite') {
-            $file = Request::str('file', 'data/blog.db');
-            if ($file === '' || strpos($file, '..') !== false || !preg_match('/\.(db|sqlite|sqlite3)$/i', $file)) {
-                throw new RuntimeException('SQLite 文件名需以 .db / .sqlite 结尾，且不能包含 ..');
+            $file = str_replace('\\', '/', Request::str('file', 'data/blog.db'));
+            if ($file === '' || strpos($file, '..') !== false || $file[0] === '/' || preg_match('#^[A-Za-z]:#', $file) || strpos($file, 'data/') !== 0 || !preg_match('/^data\/[a-zA-Z0-9_\-\/]+\.(db|sqlite|sqlite3)$/i', $file)) {
+                throw new RuntimeException('SQLite 数据库文件必须位于 data/ 目录内，以 .db / .sqlite 结尾');
             }
             return ['driver' => 'sqlite', 'file' => $file, 'prefix' => $prefix];
         }
@@ -126,10 +139,18 @@ final class Installer
         if (!preg_match('/^[\w\-]{1,64}$/', $name)) {
             throw new RuntimeException('请填写正确的数据库名');
         }
+        $host = trim((string) (Request::str('host', '127.0.0.1') ?: '127.0.0.1'));
+        if (!preg_match('/^(?:\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.\-]+)$/', $host) || strlen($host) > 128) {
+            throw new RuntimeException('数据库主机地址格式无效');
+        }
+        $portRaw = Request::str('port', '3306') ?: '3306';
+        if (!ctype_digit($portRaw) || (int) $portRaw < 1 || (int) $portRaw > 65535) {
+            throw new RuntimeException('数据库端口需为 1–65535 的整数');
+        }
         return [
             'driver' => 'mysql',
-            'host'   => Request::str('host', '127.0.0.1') ?: '127.0.0.1',
-            'port'   => (int) (Request::str('port', '3306') ?: 3306),
+            'host'   => $host,
+            'port'   => (int) $portRaw,
             'name'   => $name,
             'user'   => Request::str('user'),
             'pass'   => (string) ($_POST['pass'] ?? ''),

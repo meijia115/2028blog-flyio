@@ -82,9 +82,7 @@ final class CommentController
         }
         $_SESSION['my_comments'][] = $id;
         Comment::recount($type, $targetId);
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_write_close();
-        }
+        Session::release();
 
         $commentItem = null;
         if ($status !== 'pending') {
@@ -256,6 +254,7 @@ final class CommentController
             DB::update('comments', ['is_read' => 1, 'status' => $parent['status'] === 'pending' ? 'approved' : $parent['status']], 'id = ?', [$parent['id']]);
         });
         Comment::recount($parent['target_type'], (int) $parent['target_id']);
+        Session::release();
         Mailer::notifyReply($parent, $content, Comment::targetInfo((string) $parent['target_type'], (int) $parent['target_id']));
         Api::ok([], '回复已发送');
     }
@@ -336,7 +335,7 @@ final class CommentController
                 $overrides[$k] = (string) $_POST[$k];
             }
         }
-        session_write_close();
+        Session::release();
         try {
             $to = Mailer::sendTest($overrides);
         } catch (Throwable $e) {

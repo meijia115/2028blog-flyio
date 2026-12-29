@@ -236,9 +236,9 @@ final class AdminDriveController
         }
         if ($id) {
             Category::update($id, $data);
-            $isPriv = $data['visibility'] === 'private';
-            foreach (DB::all('SELECT storage_id, path FROM ' . DB::t('drive_files') . ' WHERE category_id = ?', [$id]) as $df) {
-                Storage::syncPrivacy((int) $df['storage_id'], (string) $df['path'], $isPriv);
+            $catPriv = $data['visibility'] === 'private';
+            foreach (DB::all('SELECT storage_id, path, is_hidden FROM ' . DB::t('drive_files') . ' WHERE category_id = ?', [$id]) as $df) {
+                Storage::syncPrivacy((int) $df['storage_id'], (string) $df['path'], $catPriv || !empty($df['is_hidden']));
             }
             Api::ok([], '分类已更新');
         }
@@ -255,13 +255,13 @@ final class AdminDriveController
             Api::fail('请先勾选分类');
         }
         $in = Api::in($ids);
-        $files = DB::all("SELECT storage_id, path FROM " . DB::t('drive_files') . " WHERE category_id IN ({$in})", $ids);
+        $files = DB::all("SELECT storage_id, path, is_hidden FROM " . DB::t('drive_files') . " WHERE category_id IN ({$in})", $ids);
         DB::tx(function () use ($ids, $in) {
             DB::update('drive_files', ['category_id' => 0], "category_id IN ({$in})", $ids);
             DB::delete('categories', "type = 'drive' AND id IN ({$in})", $ids);
         });
         foreach ($files as $df) {
-            Storage::syncPrivacy((int) $df['storage_id'], (string) $df['path'], false);
+            Storage::syncPrivacy((int) $df['storage_id'], (string) $df['path'], !empty($df['is_hidden']));
         }
         Api::ok([], '分类已删除，其下文件变为「未分类」');
     }
@@ -283,13 +283,15 @@ final class AdminDriveController
      * 新上传的文件不单独设权限：一律记为「公开」，实际是否可见由所属分类决定
      * （分类设为私有 → 分类下所有文件访客都看不到）。上传后如需单独加密，可在文件编辑里改。
      */
-    private static function record(int $catId, int $sid, string $path, string $name, int $size, string $mime, ?array $perm = null): int
+    private static function record(int $catId, int $sid, string $path, string $name, int $size, string $mime, ?array $perm = null, ?string $collection = null, ?string $desc = null): int
     {
         $ext = pathinfo($name, PATHINFO_EXTENSION);
         list($vis, $hash) = $perm ?? ['public', null];
+        $col = $collection !== null ? self::cleanCollection($collection) : self::cleanCollection($_POST['collection'] ?? '');
+        $description = $desc !== null ? mb_substr(trim($desc), 0, 5000) : mb_substr(trim((string) ($_POST['description'] ?? '')), 0, 5000);
         return DB::insert('drive_files', [
             'category_id' => $catId, 'storage_id' => $sid, 'path' => $path, 'path_hash' => StoragePath::hash($path), 'name' => $name, 'size' => $size, 'mime' => mb_substr($mime, 0, 100),
-            'file_type' => Upload::kind($ext, $mime), 'collection' => self::cleanCollection($_POST['collection'] ?? ''), 'description' => mb_substr(trim((string) ($_POST['description'] ?? '')), 0, 5000),
+            'file_type' => Upload::kind($ext, $mime), 'collection' => $col, 'description' => $description,
             'visibility' => $vis, 'password_hash' => $hash, 'downloads' => 0, 'share_token' => null,
             'sort' => 0, 'is_hidden' => 0, 'comment_count' => 0, 'created_at' => now(), 'updated_at' => now(),
         ]);
@@ -298,6 +300,9 @@ final class AdminDriveController
     /** 普通上传（单个文件） */
     public static function upload(): void
     {
+        if (Auth::check() && empty($_POST) && empty($_FILES) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+            Api::fail('上传体积超过服务器 post_max_size 上限（' . ini_get('post_max_size') . '），请调大 PHP 限制或改用 S3 分片直传');
+        }
         Api::admin();
         @set_time_limit(0);
         $files = Upload::files('file');
@@ -306,9 +311,7 @@ final class AdminDriveController
         }
         $f = $files[0];
         list($catId, $sub) = self::target(Api::int('category_id'));
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_write_close();
-        }
+        Session::release();
         try {
             list(, $mime) = Upload::check($f, false);
             Upload::checkWebSafe((string) $f['name'], $mime);
@@ -362,10 +365,22 @@ final class AdminDriveController
         for ($n = 1; $n <= $parts; $n++) {
             $urls[] = $drv->multipartPartUrl($path, $uploadId, $n, 6 * 3600);
         }
-        // 把这次上传的信息记在会话里，完成时校验，防止伪造
+        // 把这次上传的信息记在会话里，完成时校验，防止伪造（限流最多 16 个活跃会话、6 小时过期）
+        if (!isset($_SESSION['mp']) || !is_array($_SESSION['mp'])) {
+            $_SESSION['mp'] = [];
+        }
+        $nowTs = time();
+        foreach ($_SESSION['mp'] as $oldTok => $oldMp) {
+            if (!is_array($oldMp) || ($nowTs - (int) ($oldMp['at'] ?? $nowTs)) > 21600) {
+                unset($_SESSION['mp'][$oldTok]);
+            }
+        }
+        while (count($_SESSION['mp']) >= 16) {
+            array_shift($_SESSION['mp']);
+        }
         $token = bin2hex(random_bytes(8));
         $_SESSION['mp'][$token] = ['sid' => (int) $row['id'], 'path' => $path, 'name' => $final, 'size' => $size, 'mime' => $mime, 'cat' => $catId, 'upload_id' => $uploadId, 'parts' => $parts,
-            'vis' => $vis, 'hash' => $hash, 'collection' => self::cleanCollection($_POST['collection'] ?? ''), 'desc' => mb_substr(trim((string) ($_POST['description'] ?? '')), 0, 5000)];
+            'vis' => $vis, 'hash' => $hash, 'collection' => self::cleanCollection($_POST['collection'] ?? ''), 'desc' => mb_substr(trim((string) ($_POST['description'] ?? '')), 0, 5000), 'at' => $nowTs];
         Api::ok(['direct' => true, 'token' => $token, 'chunk' => self::CHUNK, 'urls' => $urls], '');
     }
 
@@ -387,19 +402,18 @@ final class AdminDriveController
             $parts[$i + 1] = (string) $tag;
         }
         unset($_SESSION['mp'][$token]);
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_write_close();
-        }
+        Session::release();
         $drv = Storage::driver((int) $mp['sid']);
         try {
             $drv->multipartComplete($mp['path'], $mp['upload_id'], $parts);
+            if (!$drv->exists($mp['path'])) {
+                throw new RuntimeException('对象合并后未检测到目标文件');
+            }
         } catch (Throwable $e) {
             $drv->multipartAbort($mp['path'], $mp['upload_id']);
             Api::fail('合并失败：' . $e->getMessage());
         }
-        $_POST['collection'] = (string) ($mp['collection'] ?? '');
-        $_POST['description'] = $mp['desc'];
-        $id = self::record((int) $mp['cat'], (int) $mp['sid'], $mp['path'], $mp['name'], (int) $mp['size'], $mp['mime'], [$mp['vis'], $mp['hash']]);
+        $id = self::record((int) $mp['cat'], (int) $mp['sid'], $mp['path'], $mp['name'], (int) $mp['size'], $mp['mime'], [$mp['vis'], $mp['hash']], (string) ($mp['collection'] ?? ''), (string) ($mp['desc'] ?? ''));
         Api::ok(['id' => $id, 'name' => $mp['name']], '已上传');
     }
 
@@ -435,27 +449,29 @@ final class AdminDriveController
         if ($catId && !Category::find($catId, 'drive')) {
             $catId = (int) $f['category_id'];
         }
+        $isHidden = !empty($_POST['is_hidden']) ? 1 : 0;
         DB::update('drive_files', [
             'name' => $name, 'category_id' => $catId, 'collection' => self::cleanCollection($_POST['collection'] ?? ''), 'description' => mb_substr(trim((string) ($_POST['description'] ?? '')), 0, 5000),
-            'visibility' => $vis, 'password_hash' => $hash, 'sort' => Api::int('sort'), 'is_hidden' => !empty($_POST['is_hidden']) ? 1 : 0, 'updated_at' => now(),
+            'visibility' => $vis, 'password_hash' => $hash, 'sort' => Api::int('sort'), 'is_hidden' => $isHidden, 'updated_at' => now(),
         ], 'id = ?', [$f['id']]);
         $cat = $catId ? Category::find($catId, 'drive') : null;
-        Storage::syncPrivacy((int) $f['storage_id'], (string) $f['path'], ($cat['visibility'] ?? 'public') === 'private');
+        Storage::syncPrivacy((int) $f['storage_id'], (string) $f['path'], ($cat['visibility'] ?? 'public') === 'private' || $isHidden === 1);
         Api::ok([], '文件信息已保存（显示名称已改，存储中的文件名不变）');
     }
 
-    /** 异步切换网盘文件隐藏/显示状态 */
+    /** 异步切换网盘文件隐藏/显示状态（同步物理文件至隔离库） */
     public static function fileToggleHidden(): void
     {
         Api::admin();
         $id = Api::int('id');
-        $f = DB::one('SELECT id, is_hidden FROM ' . DB::t('drive_files') . ' WHERE id = ?', [$id]);
+        $f = DB::one('SELECT f.id, f.storage_id, f.path, f.is_hidden, COALESCE(c.visibility, \'public\') AS cat_vis FROM ' . DB::t('drive_files') . ' f LEFT JOIN ' . DB::t('categories') . ' c ON c.id = f.category_id WHERE f.id = ?', [$id]);
         if (!$f) {
             Api::fail('文件不存在', 404);
         }
         $next = empty($f['is_hidden']) ? 1 : 0;
         DB::update('drive_files', ['is_hidden' => $next, 'updated_at' => now()], 'id = ?', [$id]);
-        Api::ok(['id' => $id, 'is_hidden' => $next], $next ? '已设为隐藏（仅管理员可见）' : '已恢复前台显示');
+        Storage::syncPrivacy((int) $f['storage_id'], (string) $f['path'], ($f['cat_vis'] ?? 'public') === 'private' || $next === 1);
+        Api::ok(['id' => $id, 'is_hidden' => $next], $next ? '已设为隐藏（仅管理员可见且已移入隔离库）' : '已恢复前台显示');
     }
 
     public static function fileDelete(): void
@@ -627,9 +643,7 @@ final class AdminDriveController
         if (count($items) > 500) {
             Api::fail('单次最多认领 500 个文件');
         }
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_write_close();
-        }
+        Session::release();
 
         $batchPaths = [];
         foreach ($items as $it) {
@@ -700,9 +714,7 @@ final class AdminDriveController
             $collection = self::cleanCollection(basename(rtrim($dir, '/')));
         }
         $desc = (string) ($_POST['description'] ?? '');
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_write_close();
-        }
+        Session::release();
 
         try {
             $files = Storage::listRecursive($sid, $dir, 1000);
@@ -760,11 +772,14 @@ final class AdminDriveController
             Api::fail('目标分类不存在');
         }
         $cat = $catId ? Category::find($catId, 'drive') : null;
-        $isPriv = ($cat['visibility'] ?? 'public') === 'private';
-        foreach (DB::all('SELECT storage_id, path FROM ' . DB::t('drive_files') . ' WHERE id IN (' . Api::in($ids) . ')', $ids) as $df) {
-            Storage::syncPrivacy((int) $df['storage_id'], (string) $df['path'], $isPriv);
+        $catPriv = ($cat['visibility'] ?? 'public') === 'private';
+        $rows = DB::all('SELECT storage_id, path, is_hidden FROM ' . DB::t('drive_files') . ' WHERE id IN (' . Api::in($ids) . ')', $ids);
+        DB::tx(function () use ($ids, $catId) {
+            DB::update('drive_files', ['category_id' => $catId, 'updated_at' => now()], 'id IN (' . Api::in($ids) . ')', $ids);
+        });
+        foreach ($rows as $df) {
+            Storage::syncPrivacy((int) $df['storage_id'], (string) $df['path'], $catPriv || !empty($df['is_hidden']));
         }
-        DB::update('drive_files', ['category_id' => $catId, 'updated_at' => now()], 'id IN (' . Api::in($ids) . ')', $ids);
         Api::ok([], '已移动（只修改分类，存储中的文件位置不变）');
     }
 }

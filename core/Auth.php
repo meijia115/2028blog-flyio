@@ -7,7 +7,8 @@
 final class Auth
 {
     const MAX_ATTEMPTS = 5;
-    const GLOBAL_MAX_ATTEMPTS = 20;
+    const GLOBAL_ALERT_ATTEMPTS = 20;
+    const GLOBAL_MAX_ATTEMPTS = 100;
     const GLOBAL_LOCK_KEY = 'global#login';
     const LOCK_SECONDS = 900;
 
@@ -27,8 +28,12 @@ final class Auth
     {
         $days = (int) Settings::get('session_days', '7');
         if (self::check()) {
-            $sid = session_id();
-            $sHash = $sid !== '' ? hash('sha256', $sid) : '';
+            $last = (int) ($_SESSION['last_seen'] ?? time());
+            if ($days > 0 && time() - $last > $days * 86400) {
+                self::logout();
+                return;
+            }
+            $sHash = session_id() !== '' ? hash('sha256', session_id()) : '';
             if ($sHash !== '' && self::hasSessionTable()) {
                 $row = DB::one('SELECT id, last_seen_at FROM ' . DB::t('user_sessions') . ' WHERE session_hash = ? AND user_id = ?', [$sHash, self::id()]);
                 if (!$row && !empty($_SESSION['sy_sess_tracked'])) {
@@ -38,14 +43,9 @@ final class Auth
                 }
                 if (!$row) {
                     self::recordSession(self::id(), $days);
-                } elseif (time() - (int) ($_SESSION['last_seen'] ?? 0) >= 300) {
+                } elseif (time() - $last >= 300) {
                     DB::update('user_sessions', ['last_seen_at' => now()], 'id = ?', [(int) $row['id']]);
                 }
-            }
-            $last = (int) ($_SESSION['last_seen'] ?? time());
-            if ($days > 0 && time() - $last > $days * 86400) {
-                self::logout();
-                return;
             }
             if (time() - $last >= 300) {
                 $_SESSION['last_seen'] = time();
@@ -68,16 +68,20 @@ final class Auth
         }
     }
 
-    /** 检测 user_sessions 表是否存在（兼容老版本或单元测试最小表结构） */
+    /** 检测 user_sessions 表是否存在（单请求静态缓存） */
     private static function hasSessionTable(): bool
     {
+        static $has = null;
+        if ($has !== null) {
+            return $has;
+        }
         try {
             if (DB::driver() === 'sqlite') {
-                return (bool) DB::val("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [DB::prefix() . 'user_sessions']);
+                return $has = (bool) DB::val("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [DB::prefix() . 'user_sessions']);
             }
-            return (bool) DB::val('SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?', [DB::prefix() . 'user_sessions']);
+            return $has = (bool) DB::val('SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?', [DB::prefix() . 'user_sessions']);
         } catch (Throwable $e) {
-            return false;
+            return $has = false;
         }
     }
 
@@ -179,7 +183,13 @@ final class Auth
     private static function forget(): void
     {
         if (isset($_COOKIE[self::REMEMBER_COOKIE])) {
-            setcookie(self::REMEMBER_COOKIE, '', ['expires' => time() - 3600, 'path' => App::basePath()]);
+            setcookie(self::REMEMBER_COOKIE, '', [
+                'expires'  => time() - 3600,
+                'path'     => App::basePath(),
+                'secure'   => Request::isHttps(),
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
         }
     }
 
@@ -248,7 +258,7 @@ final class Auth
             DB::insert('login_attempts', ['ip' => $ip, 'created_at' => $now]);
             DB::insert('login_attempts', ['ip' => self::GLOBAL_LOCK_KEY, 'created_at' => $now]);
             $nextGlobal = $globalFails + 1;
-            if ($nextGlobal >= self::GLOBAL_MAX_ATTEMPTS) {
+            if ($nextGlobal >= self::GLOBAL_ALERT_ATTEMPTS) {
                 self::alertBruteForce($ip, $nextGlobal);
             }
             $left = self::MAX_ATTEMPTS - $fails - 1;
@@ -265,16 +275,26 @@ final class Auth
                 return ['ok' => false, 'need_2fa' => true, 'msg' => '请输入 6 位动态验证码或恢复码'];
             }
             $secretPlain = Secret::decrypt((string) $user['totp_secret']);
-            $totpOk = $secretPlain !== '' && Totp::verify($secretPlain, $code, 1);
+            $matchedStep = $secretPlain !== '' ? Totp::verifyStep($secretPlain, $code, 1) : null;
+            $lastStep = isset($user['totp_last_step']) ? (int) $user['totp_last_step'] : 0;
+            $totpOk = $matchedStep !== null && $matchedStep > $lastStep;
+            if ($totpOk && array_key_exists('totp_last_step', $user)) {
+                $update['totp_last_step'] = $matchedStep;
+            }
             if (!$totpOk) {
-                $recoveryHashes = json_decode((string) ($user['totp_recovery'] ?? '[]'), true);
-                $hitIdx = is_array($recoveryHashes) ? Totp::matchRecoveryCode($code, $recoveryHashes) : null;
-                if ($hitIdx !== null) {
-                    $totpOk = true;
-                    $usedRecovery = true;
-                    array_splice($recoveryHashes, $hitIdx, 1);
-                    $update['totp_recovery'] = json_encode(array_values($recoveryHashes), JSON_UNESCAPED_SLASHES);
-                }
+                DB::tx(function () use ($user, $code, &$totpOk, &$usedRecovery, &$update) {
+                    $fresh = DB::one('SELECT totp_recovery FROM ' . DB::t('users') . ' WHERE id = ?', [$user['id']]);
+                    $recoveryHashes = json_decode((string) ($fresh['totp_recovery'] ?? '[]'), true);
+                    $hitIdx = is_array($recoveryHashes) ? Totp::matchRecoveryCode($code, $recoveryHashes) : null;
+                    if ($hitIdx !== null) {
+                        $totpOk = true;
+                        $usedRecovery = true;
+                        array_splice($recoveryHashes, $hitIdx, 1);
+                        $json = json_encode(array_values($recoveryHashes), JSON_UNESCAPED_SLASHES);
+                        $update['totp_recovery'] = $json;
+                        DB::update('users', ['totp_recovery' => $json], 'id = ?', [$user['id']]);
+                    }
+                });
             }
             if (!$totpOk) {
                 $now = now();
@@ -296,6 +316,7 @@ final class Auth
         DB::update('users', $update, 'id = ?', [$user['id']]);
 
         if (session_status() === PHP_SESSION_ACTIVE) {
+            unset($_SESSION['_csrf']);
             session_regenerate_id(true);
         }
         $_SESSION['uid'] = (int) $user['id'];
@@ -328,7 +349,8 @@ final class Auth
             $_SESSION['unlocked_posts'],
             $_SESSION['my_comments'],
             $_SESSION['mp'],
-            $_SESSION['captcha']
+            $_SESSION['captcha'],
+            $_SESSION['_csrf']
         );
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
@@ -429,7 +451,7 @@ final class Auth
                     'Content-Type' => 'application/x-www-form-urlencoded',
                     'Accept'       => 'application/json',
                 ], $body, 8, null, [CURLOPT_CONNECTTIMEOUT => 6]);
-                $ok = $r['status'] >= 200 && $r['status'] < 500;
+                $ok = $r['status'] >= 200 && $r['status'] < 500 && is_array(json_decode($r['body'], true));
                 return ['body' => $ok ? $r['body'] : null, 'code' => $r['status'], 'error' => ''];
             } catch (Throwable $e) {
                 return ['body' => null, 'code' => 0, 'error' => $e->getMessage()];

@@ -6,6 +6,8 @@
 .site-card:hover::after { top:5px;right:5px;transform:rotate(20deg) scale(1);opacity:0.8 }
 .card-i { width:48px;height:48px;background:#f7f1e3;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.5rem;color:var(--text-muted);flex-shrink:0;transition:background-color 0.25s ease,color 0.25s ease,box-shadow 0.25s ease }
 .site-card:hover .card-i:not(.has-favicon) { background:var(--accent-color);color:#fdfbf6 }
+.card-i .site-favicon { width: 22px; height: 22px; object-fit: contain; display: block; border-radius: 3px; }
+.card-i.has-favicon { background: #ece5d5; box-shadow: inset 0 0 0 1px rgba(44, 42, 41, 0.08); }
 .site-card:hover .card-i.has-favicon { background:#fdfbf6;box-shadow:inset 0 0 0 1.5px var(--accent-color) }
 .card-c { flex:1;min-width:0 }
 .card-t { font-family:var(--font-serif);font-weight:bold;color:var(--text-main);font-size:1.05rem;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:padding-right 0.25s }
@@ -24,7 +26,7 @@
   .site-card::after { display: none; }
   .site-card:hover { transform: none; }
   .card-i { width: 30px; height: 30px; font-size: 1rem; }
-  .card-i .site-favicon { width: 18px; height: 18px; }
+  .card-i .site-favicon { width: 18px; height: 18px; object-fit: contain; }
   .card-c { width: 100%; min-width: 0; }
   .card-t { font-size: 0.78rem; font-weight: 500; margin-bottom: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .site-card:hover .card-t { padding-right: 0; }

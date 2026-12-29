@@ -25,7 +25,7 @@ $statusOptions = [
 $hasFilter = $f !== 'all' || $q !== '';
 View::start('after'); ?>
 <!-- 博主寄语编辑弹窗 -->
-<div class="modal-overlay" id="host-message-modal">
+<div class="modal-overlay" id="host-message-modal" role="dialog" aria-modal="true">
   <div class="modal-content max-w-[520px]">
     <div class="modal-head">
       <h3>编辑博主寄语</h3>
@@ -41,7 +41,7 @@ View::start('after'); ?>
   </div>
 </div>
 <!-- 评论设置（原在「系统设置」，现移到留言管理） -->
-<div class="modal-overlay" id="comment-settings-modal">
+<div class="modal-overlay" id="comment-settings-modal" role="dialog" aria-modal="true">
   <div class="modal-content modal-wide">
     <div class="modal-head">
       <h3>评论设置</h3>
@@ -165,7 +165,7 @@ View::start('after'); ?>
       <div class="admin-toolbar-actions">
         <div class="admin-search-box">
           <i class="ph ph-magnifying-glass"></i>
-          <input type="search" name="q" value="<?= e($q) ?>" placeholder="搜索署名或内容..." class="form-input admin-search-input" maxlength="50" onsearch="if(!this.value && this.defaultValue) this.form.submit()">
+          <input type="search" name="q" value="<?= e($q) ?>" placeholder="搜索署名或内容..." class="form-input admin-search-input" maxlength="50">
         </div>
         <?php if ($hasFilter): ?><a class="btn admin-reset-btn" href="<?= e(url('admin/comments', [], http_build_query(['tab' => $tab]))) ?>"><i class="ph ph-arrow-counter-clockwise"></i> 重置</a><?php endif; ?>
       </div>
@@ -215,7 +215,7 @@ View::start('after'); ?>
             <span>IP <?= e($c['ip']) ?></span>
             <?php if ((string) $c['email'] !== ''): ?><span class="meta-sep">·</span><span><?= e($c['email']) ?></span><?php endif; ?>
             <?php if (!$isMsg): ?><span class="meta-sep">·</span><span class="tag tag-red"><?= e(Comment::TYPE_NAMES[$c['target_type']] ?? '') ?></span><?php endif; ?>
-            <?php if ($c['target']): ?><span class="meta-sep">·</span><a class="text-[#8b3a3a] hover:underline" href="<?= e($c['target']['url']) ?>#c<?= (int) $c['id'] ?>" target="_blank">→ 「<?= e($c['target']['title']) ?>」</a><?php endif; ?>
+            <?php if ($c['target']): ?><span class="meta-sep">·</span><a class="text-[#8b3a3a] hover:underline" href="<?= e($c['target']['url']) ?>#c<?= (int) $c['id'] ?>" target="_blank" rel="noopener noreferrer">→ 「<?= e($c['target']['title']) ?>」</a><?php endif; ?>
           </div>
           <p class="font-hand text-[#444] text-sm leading-relaxed mb-3"><?php if ($c['is_private']): ?><i class="ph ph-lock text-[#bfa57d] mr-1"></i> <?php endif; ?><?= nl2br(e($c['content'])) ?></p>
           <?php foreach ($c['replies'] as $r): ?>

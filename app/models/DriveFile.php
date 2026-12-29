@@ -126,7 +126,7 @@ final class DriveFile
         if (!is_admin()) {
             $w .= " AND COALESCE(c.visibility, 'public') <> 'private'";
         }
-        $w .= ' AND COALESCE(f.is_hidden, 0) = 0 AND f.collection = ?';
+        $w .= ' AND f.is_hidden = 0 AND f.collection = ?';
         $p[] = $collection;
         $rows = DB::all(
             'SELECT f.*, COALESCE(c.visibility, \'public\') AS visibility, NULL AS password_hash, c.name AS category_name, c.slug AS category_slug, c.visibility AS category_visibility FROM '
@@ -230,7 +230,7 @@ final class DriveFile
             }
         }
 
-        $w = 'COALESCE(f.is_hidden, 0) = 0';
+        $w = 'f.is_hidden = 0';
         $p = [];
         if (!is_admin()) {
             $w .= " AND COALESCE(c.visibility, 'public') <> 'private'";
@@ -268,32 +268,34 @@ final class DriveFile
                 }
             }
             if ($needCols) {
-                $pairConds = [];
-                $pairParams = [];
-                foreach ($needCols as list($ck, $col)) {
-                    if ($ck === 0) {
-                        $pairConds[] = '((f.category_id = 0 OR c.id IS NULL) AND f.collection = ?)';
-                        $pairParams[] = $col;
-                    } else {
-                        $pairConds[] = '(f.category_id = ? AND f.collection = ?)';
-                        $pairParams[] = $ck;
-                        $pairParams[] = $col;
-                    }
-                }
                 $sw = is_admin()
-                    ? 'COALESCE(f.is_hidden, 0) = 0'
-                    : "COALESCE(f.is_hidden, 0) = 0 AND COALESCE(c.visibility, 'public') <> 'private'";
-                $extra = DB::all(
-                    $selectCols
-                    . DB::t('drive_files') . ' f LEFT JOIN ' . DB::t('categories') . ' c ON c.id = f.category_id WHERE '
-                    . $sw . ' AND (' . implode(' OR ', $pairConds) . ')'
-                    . ' ORDER BY CASE WHEN c.id IS NULL THEN 1 ELSE 0 END ASC, COALESCE(c.sort, 0) ASC, c.id ASC, f.sort ASC, f.id DESC',
-                    $pairParams
-                );
-                foreach ($extra as $er) {
-                    if (!isset($seenIds[(int) $er['id']])) {
-                        $rows[] = $er;
-                        $seenIds[(int) $er['id']] = true;
+                    ? 'f.is_hidden = 0'
+                    : "f.is_hidden = 0 AND COALESCE(c.visibility, 'public') <> 'private'";
+                foreach (array_chunk(array_values($needCols), 100) as $chunk) {
+                    $pairConds = [];
+                    $pairParams = [];
+                    foreach ($chunk as list($ck, $col)) {
+                        if ($ck === 0) {
+                            $pairConds[] = '((f.category_id = 0 OR c.id IS NULL) AND f.collection = ?)';
+                            $pairParams[] = $col;
+                        } else {
+                            $pairConds[] = '(f.category_id = ? AND f.collection = ?)';
+                            $pairParams[] = $ck;
+                            $pairParams[] = $col;
+                        }
+                    }
+                    $extra = DB::all(
+                        $selectCols
+                        . DB::t('drive_files') . ' f LEFT JOIN ' . DB::t('categories') . ' c ON c.id = f.category_id WHERE '
+                        . $sw . ' AND (' . implode(' OR ', $pairConds) . ')'
+                        . ' ORDER BY CASE WHEN c.id IS NULL THEN 1 ELSE 0 END ASC, COALESCE(c.sort, 0) ASC, c.id ASC, f.sort ASC, f.id DESC',
+                        $pairParams
+                    );
+                    foreach ($extra as $er) {
+                        if (!isset($seenIds[(int) $er['id']])) {
+                            $rows[] = $er;
+                            $seenIds[(int) $er['id']] = true;
+                        }
                     }
                 }
             }

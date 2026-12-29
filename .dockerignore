@@ -9,6 +9,7 @@ fly.toml
 .dockerignore
 README.md
 CHANGELOG.md
+AUDIT_REPORT.md
 *.zip
 *.log
 /tmp

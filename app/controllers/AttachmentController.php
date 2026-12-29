@@ -106,9 +106,7 @@ final class AttachmentController
             http_response_code(404);
             exit;
         }
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_write_close();
-        }
+        Session::release();
         try {
             $public = $post['visibility'] === 'public' && $post['status'] === 'publish' && (string) $post['published_at'] <= now();
             // 图片在正文里直接显示；其他文件以下载方式打开

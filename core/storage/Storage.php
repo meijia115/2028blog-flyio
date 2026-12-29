@@ -147,6 +147,9 @@ final class Storage
         list($row, $root) = self::forBusiness($biz);
         $drv = self::driver((int) $row['id']);
         $dir = StoragePath::dir($root . '/' . $subdir);
+        if (Upload::isHighRisk($name, $mime)) {
+            throw new RuntimeException('出于安全考虑，不允许保存此类型文件');
+        }
         $name = StoragePath::filename($name);
         if (Upload::isHighRisk($name, $mime)) {
             throw new RuntimeException('出于安全考虑，不允许保存此类型文件');
@@ -340,7 +343,7 @@ final class Storage
         $refs = 0;
         $refs += (int) DB::val('SELECT COUNT(*) FROM ' . DB::t('drive_files') . ' WHERE storage_id = ? AND path_hash = ?', [$storageId, $hash]);
         $refs += (int) DB::val('SELECT COUNT(*) FROM ' . DB::t('photos') . ' WHERE storage_id = ? AND path_hash = ?', [$storageId, $hash]);
-        $refs += (int) DB::val('SELECT COUNT(*) FROM ' . DB::t('attachments') . ' WHERE storage_id = ? AND path = ?', [$storageId, $path]);
+        $refs += (int) DB::val('SELECT COUNT(*) FROM ' . DB::t('attachments') . ' WHERE storage_id = ? AND path_hash = ?', [$storageId, $hash]);
         if ($refs > 0) {
             return false;
         }
@@ -398,9 +401,11 @@ final class Storage
     public static function mimeOf(string $abs): string
     {
         if (is_file($abs) && function_exists('finfo_open')) {
-            $fi = finfo_open(FILEINFO_MIME_TYPE);
-            $m = finfo_file($fi, $abs);
-            finfo_close($fi);
+            $fi = @finfo_open(FILEINFO_MIME_TYPE);
+            $m = $fi ? @finfo_file($fi, $abs) : false;
+            if ($fi && PHP_VERSION_ID < 80100) {
+                finfo_close($fi);
+            }
             if ($m && $m !== 'application/octet-stream') {
                 return $m;
             }
@@ -429,13 +434,20 @@ final class Storage
     /** 本机文件输出，支持断点续传（Range） */
     public static function sendFile(string $abs, string $name, bool $inline = false): void
     {
+        $forcePlain = self::$forceTextPlain;
+        self::$forceTextPlain = false;
+        Session::release();
         while (ob_get_level()) {
             ob_end_clean();
         }
-        $size = filesize($abs);
+        $size = @filesize($abs);
+        if ($size === false) {
+            http_response_code(404);
+            exit;
+        }
         $mime = self::mimeOf($abs);
         $useInline = $inline || self::$inline;
-        if (self::$forceTextPlain) {
+        if ($forcePlain) {
             $mime = 'text/plain; charset=utf-8';
         } elseif (Upload::isHighRisk($name !== '' ? $name : basename($abs), $mime)) {
             $useInline = false;
@@ -453,6 +465,11 @@ final class Storage
             http_response_code(206);
             header("Content-Range: bytes {$start}-{$end}/{$size}");
         }
+        $fp = @fopen($abs, 'rb');
+        if (!$fp) {
+            http_response_code(404);
+            exit;
+        }
         header('Content-Type: ' . $mime);
         header('Content-Length: ' . ($end - $start + 1));
         header('Accept-Ranges: bytes');
@@ -461,11 +478,13 @@ final class Storage
         if (!$useInline) {
             header("Content-Security-Policy: default-src 'none'; sandbox");
         }
-        $fp = fopen($abs, 'rb');
         fseek($fp, $start);
         $left = $end - $start + 1;
         while ($left > 0 && !feof($fp)) {
             $chunk = fread($fp, (int) min(1048576, $left));
+            if ($chunk === false || $chunk === '') {
+                break;
+            }
             echo $chunk;
             flush();
             $left -= strlen($chunk);

@@ -49,7 +49,7 @@ final class BackupController
     public static function runNow(): void
     {
         Api::admin();
-        session_write_close();
+        Session::release();
         try {
             $r = Backup::run('manual');
         } catch (Throwable $e) {
@@ -66,7 +66,7 @@ final class BackupController
             View::notFound();
             return;
         }
-        session_write_close();
+        Session::release();
         Storage::driver((int) $b['storage_id'])->stream((string) $b['path']);
     }
 
@@ -130,7 +130,7 @@ final class BackupController
             }
 
             if ($kind === 'uploads') {
-                session_write_close();
+                Session::release();
                 $r = Backup::restoreUploads($tmp);
                 App::migrateVaultFiles();
             } else {
@@ -206,56 +206,87 @@ final class BackupController
     public static function exportMarkdown(): void
     {
         Api::admin();
-        session_write_close();
+        Session::release();
         @set_time_limit(0);
-
-        $rows = DB::all(
-            'SELECT p.*, COALESCE(c.name, \'\') AS category_name FROM ' . DB::t('posts') . ' p'
-            . ' LEFT JOIN ' . DB::t('categories') . ' c ON c.id = p.category_id'
-            . ' ORDER BY COALESCE(p.published_at, p.created_at) DESC, p.id DESC'
-        );
-        if (!$rows) {
-            Api::fail('目前还没有可导出的文章', 404);
-        }
-
-        $usedPaths = [];
-        $files = [];
-        foreach ($rows as $row) {
-            $utc = trim((string) ($row['published_at'] ?: $row['created_at'] ?: now()));
-            $dt = Time::local($utc) ?: new DateTime('now');
-            $year = $dt->format('Y');
-            $ymd = $dt->format('Y-m-d');
-            $safeTitle = self::safeExportFilename((string) ($row['title'] ?? ''), (int) $row['id']);
-            $entry = "{$year}/{$ymd}-{$safeTitle}.md";
-            if (isset($usedPaths[$entry])) {
-                $entry = "{$year}/{$ymd}-{$safeTitle}-" . (int) $row['id'] . '.md';
-            }
-            $usedPaths[$entry] = true;
-            $files[] = [
-                'path' => $entry,
-                'body' => self::buildMarkdownDocument($row, $dt->format('Y-m-d H:i:s')),
-            ];
-        }
 
         while (ob_get_level() > 0) {
             @ob_end_clean();
         }
         $stamp = (new DateTime('now'))->format('Ymd_His');
+        $P = DB::t('posts');
+        $C = DB::t('categories');
+        $batchSize = 200;
+        $lastId = 0;
+        $any = false;
+        $usedPaths = [];
 
         if (class_exists('ZipArchive')) {
             $tmp = StoragePath::tempFile('symd');
+            $tmpDir = StoragePath::tempDir() . '/symd_' . bin2hex(random_bytes(5));
+            @mkdir($tmpDir, 0750, true);
+            $tempFiles = [];
             $zip = new ZipArchive();
             if ($zip->open($tmp, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
                 @unlink($tmp);
+                @rmdir($tmpDir);
                 Api::fail('创建导出压缩包失败', 500);
             }
-            foreach ($files as $f) {
-                $zip->addFromString($f['path'], $f['body']);
-            }
-            if (!$zip->close() || !is_file($tmp)) {
+            $seq = 0;
+            try {
+                while (true) {
+                    $rows = DB::all(
+                        "SELECT p.id, p.title, p.tags, p.weather, p.mood, p.visibility, p.status, p.editor, p.content, p.published_at, p.created_at, COALESCE(c.name, '') AS category_name"
+                        . " FROM {$P} p LEFT JOIN {$C} c ON c.id = p.category_id"
+                        . " WHERE p.id > ? ORDER BY p.id ASC LIMIT {$batchSize}",
+                        [$lastId]
+                    );
+                    if (!$rows) {
+                        break;
+                    }
+                    $any = true;
+                    foreach ($rows as $row) {
+                        $lastId = (int) $row['id'];
+                        $utc = trim((string) ($row['published_at'] ?: $row['created_at'] ?: now()));
+                        $dt = Time::local($utc) ?: new DateTime('now');
+                        $year = $dt->format('Y');
+                        $ymd = $dt->format('Y-m-d');
+                        $safeTitle = self::safeExportFilename((string) ($row['title'] ?? ''), $lastId);
+                        $entry = "{$year}/{$ymd}-{$safeTitle}.md";
+                        if (isset($usedPaths[$entry])) {
+                            $entry = "{$year}/{$ymd}-{$safeTitle}-{$lastId}.md";
+                        }
+                        $usedPaths[$entry] = true;
+                        $body = self::buildMarkdownDocument($row, $dt->format('Y-m-d H:i:s'));
+                        $tf = $tmpDir . '/p' . (++$seq) . '.md';
+                        if (@file_put_contents($tf, $body) !== false) {
+                            $tempFiles[] = $tf;
+                            $zip->addFile($tf, $entry);
+                        } else {
+                            $zip->addFromString($entry, $body);
+                        }
+                    }
+                    unset($rows);
+                }
+                if (!$any) {
+                    $zip->close();
+                    @unlink($tmp);
+                    Api::fail('目前还没有可导出的文章', 404);
+                }
+                if (!$zip->close() || !is_file($tmp)) {
+                    throw new RuntimeException('生成导出压缩包失败');
+                }
+            } catch (Throwable $e) {
                 @unlink($tmp);
-                Api::fail('生成导出压缩包失败', 500);
+                foreach ($tempFiles as $tf) {
+                    @unlink($tf);
+                }
+                @rmdir($tmpDir);
+                Api::fail('导出失败：' . $e->getMessage(), 500);
             }
+            foreach ($tempFiles as $tf) {
+                @unlink($tf);
+            }
+            @rmdir($tmpDir);
             $fname = "suiyue-posts-md-{$stamp}.zip";
             header('Content-Type: application/zip');
             header("Content-Disposition: attachment; filename=\"{$fname}\"; filename*=UTF-8''" . rawurlencode($fname));
@@ -266,15 +297,44 @@ final class BackupController
             exit;
         }
 
+        $total = (int) DB::val("SELECT COUNT(*) FROM {$P}");
+        if ($total === 0) {
+            Api::fail('目前还没有可导出的文章', 404);
+        }
         $fname = "suiyue-posts-{$stamp}.md";
         header('Content-Type: text/markdown; charset=UTF-8');
         header("Content-Disposition: attachment; filename=\"{$fname}\"; filename*=UTF-8''" . rawurlencode($fname));
         header('Cache-Control: no-store, no-cache, must-revalidate');
-        foreach ($files as $idx => $f) {
-            if ($idx > 0) {
-                echo "\n\n";
+        $idx = 0;
+        while (true) {
+            $rows = DB::all(
+                "SELECT p.id, p.title, p.tags, p.weather, p.mood, p.visibility, p.status, p.editor, p.content, p.published_at, p.created_at, COALESCE(c.name, '') AS category_name"
+                . " FROM {$P} p LEFT JOIN {$C} c ON c.id = p.category_id"
+                . " WHERE p.id > ? ORDER BY p.id ASC LIMIT {$batchSize}",
+                [$lastId]
+            );
+            if (!$rows) {
+                break;
             }
-            echo "<!-- file: {$f['path']} -->\n" . $f['body'];
+            foreach ($rows as $row) {
+                $lastId = (int) $row['id'];
+                $utc = trim((string) ($row['published_at'] ?: $row['created_at'] ?: now()));
+                $dt = Time::local($utc) ?: new DateTime('now');
+                $year = $dt->format('Y');
+                $ymd = $dt->format('Y-m-d');
+                $safeTitle = self::safeExportFilename((string) ($row['title'] ?? ''), $lastId);
+                $entry = "{$year}/{$ymd}-{$safeTitle}.md";
+                if (isset($usedPaths[$entry])) {
+                    $entry = "{$year}/{$ymd}-{$safeTitle}-{$lastId}.md";
+                }
+                $usedPaths[$entry] = true;
+                if ($idx++ > 0) {
+                    echo "\n\n";
+                }
+                echo "<!-- file: {$entry} -->\n" . self::buildMarkdownDocument($row, $dt->format('Y-m-d H:i:s'));
+            }
+            unset($rows);
+            flush();
         }
         exit;
     }

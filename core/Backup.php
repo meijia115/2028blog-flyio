@@ -29,10 +29,8 @@ final class Backup
             'app_key_fp' => $appKey !== '' ? substr(hash('sha256', $appKey), 0, 12) : '',
             'tables'     => [],
         ];
-        if ($withConfig && $appKey !== '') {
-            $meta['app_key'] = $appKey;
-        }
-        $skip = ['login_attempts'];
+        // 安全修复：禁止将明文 app_key 打包进未加密的备份文件（仅保留指纹供还原核对）
+        $skip = ['login_attempts', 'user_sessions'];
         if (!$withConfig) {
             $skip[] = 'storages';
             $skip[] = 'storage_bindings';
@@ -103,21 +101,56 @@ final class Backup
                 DB::q('DELETE FROM ' . DB::t($t));
                 $counts[$t] = 0;
             }
-            $gz = gzopen($file, 'rb');
-            gzgets($gz, 1 << 20);   // 跳过说明行
+            $gz = @gzopen($file, 'rb');
+            if (!$gz) {
+                throw new RuntimeException('无法打开备份压缩文件');
+            }
+            $readLine = static function ($fp): ?string {
+                $buf = '';
+                while (!gzeof($fp)) {
+                    $chunk = gzgets($fp, 65536);
+                    if ($chunk === false) {
+                        return $buf === '' ? null : $buf;
+                    }
+                    $buf .= $chunk;
+                    if (substr($chunk, -1) === "\n") {
+                        return $buf;
+                    }
+                    if (strlen($buf) > 32 * 1024 * 1024) {
+                        throw new RuntimeException('备份单行数据超过 32 MB 上限，已中止还原以防数据损坏');
+                    }
+                }
+                return $buf === '' ? null : $buf;
+            };
+            $readLine($gz);   // 跳过说明行
             $stmts = [];
-            while (!gzeof($gz)) {
-                $line = gzgets($gz, 1 << 24);
-                if ($line === false || trim($line) === '') {
+            while (($line = $readLine($gz)) !== null) {
+                if (trim($line) === '') {
                     continue;
                 }
                 $rec = json_decode($line, true);
                 if (!is_array($rec) || !isset($rec['t'], $rec['r']) || !in_array($rec['t'], $tables, true)) {
-                    continue;
+                    gzclose($gz);
+                    throw new RuntimeException('备份文件存在损坏记录，已回滚以保护现有数据');
                 }
                 $t = $rec['t'];
                 $row = $rec['r'];
-                if ($t === 'settings' && isset($row['value']) && is_string($row['value']) && strpos($row['value'], Secret::PREFIX) === 0) {
+                if ($t === 'users') {
+                    unset($row['remember_token']);
+                    if (isset($row['totp_secret']) && is_string($row['totp_secret']) && strpos($row['totp_secret'], Secret::PREFIX) === 0) {
+                        if ($needRekey) {
+                            $plain = Secret::decryptWithKey($row['totp_secret'], $sourceKey);
+                            if ($plain !== null) {
+                                $row['totp_secret'] = Secret::encrypt($plain);
+                                $rekeyed++;
+                            } else {
+                                $unreadableSecrets++;
+                            }
+                        } elseif ($sourceKey === '' && Secret::decryptWithKey($row['totp_secret'], $curKey) === null) {
+                            $unreadableSecrets++;
+                        }
+                    }
+                } elseif ($t === 'settings' && isset($row['value']) && is_string($row['value']) && strpos($row['value'], Secret::PREFIX) === 0) {
                     if ($needRekey) {
                         $plain = Secret::decryptWithKey($row['value'], $sourceKey);
                         if ($plain !== null) {
@@ -132,14 +165,9 @@ final class Backup
                 } elseif ($t === 'storages' && isset($row['config']) && is_string($row['config']) && $row['config'] !== '') {
                     $cfg = json_decode($row['config'], true);
                     if (is_array($cfg)) {
-                        $sType = (string) ($row['type'] ?? '');
-                        $secretKeys = Storage::SECRET_FIELDS[$sType] ?? [];
                         $changed = false;
                         foreach ($cfg as $ck => $cv) {
                             if (!is_string($cv) || strpos($cv, Secret::PREFIX) !== 0) {
-                                continue;
-                            }
-                            if ($secretKeys && !in_array($ck, $secretKeys, true) && strpos($cv, Secret::PREFIX) !== 0) {
                                 continue;
                             }
                             if ($needRekey) {
@@ -175,6 +203,11 @@ final class Backup
                 $counts[$t]++;
             }
             gzclose($gz);
+            foreach ($meta['tables'] ?? [] as $mt => $expected) {
+                if (in_array($mt, $tables, true) && ($counts[$mt] ?? 0) !== (int) $expected) {
+                    throw new RuntimeException("备份完整性校验未通过：表 {$mt} 期望 {$expected} 行，实际还原 " . ($counts[$mt] ?? 0) . ' 行，已回滚');
+                }
+            }
         });
         // SQLite 的自增计数在 DELETE + 指定 id 插入后会自动跟上；MySQL 也会自动调整 AUTO_INCREMENT
         if ((int) ($meta['schema'] ?? 0) < Schema::VERSION) {
@@ -185,6 +218,17 @@ final class Backup
         Settings::reload();
         Seo::syncStaticFavicon();
         Storage::resetCache();
+        App::invalidateHomeCache();
+        foreach (glob(SY_DATA . '/cache/openlist-*.php') ?: [] as $ocf) {
+            @unlink($ocf);
+        }
+        foreach (glob(SY_DATA . '/cache/openlist-*.json') ?: [] as $ocf) {
+            @unlink($ocf);
+        }
+        try {
+            DB::delete('user_sessions', '1 = 1');
+        } catch (Throwable $ignored) {
+        }
         $curFp = $curKey !== '' ? substr(hash('sha256', $curKey), 0, 12) : '';
         $bakFp = (string) ($meta['app_key_fp'] ?? '');
         $keyMismatch = $unreadableSecrets > 0 || ($sourceKey === '' && $bakFp !== '' && $curFp !== '' && !hash_equals($bakFp, $curFp));
@@ -203,6 +247,7 @@ final class Backup
         if (!class_exists('ZipArchive')) {
             return null;
         }
+        @set_time_limit(0);
         $stamp = $stamp ?: date('Ymd-His');
         $tmp = StoragePath::tempFile('syzip');
         $zip = new ZipArchive();
@@ -223,7 +268,7 @@ final class Backup
             }
             $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
             foreach ($it as $f) {
-                if (!$f->isFile()) {
+                if ($f->isLink() || !$f->isFile()) {
                     continue;
                 }
                 $fname = $f->getFilename();
@@ -237,13 +282,6 @@ final class Backup
                 }
                 $zip->addFile($f->getPathname(), $src['prefix'] . $rel);
                 $n++;
-                if ($n % 150 === 0) {
-                    $zip->close();
-                    if ($zip->open($tmp) !== true) {
-                        @unlink($tmp);
-                        return null;
-                    }
-                }
             }
         }
         $zip->close();
@@ -316,9 +354,18 @@ final class Backup
         }
         $pubRoot = SY_ROOT . '/uploads';
         $vaultRoot = (defined('SY_DATA') ? SY_DATA : SY_ROOT . '/data') . '/vault/uploads';
+        $pubReal = realpath($pubRoot);
+        $vaultReal = realpath($vaultRoot);
+        $maxFiles = 50000;
+        $maxSingleBytes = 2 * 1024 * 1024 * 1024;
+        $maxTotalBytes = 20 * 1024 * 1024 * 1024;
+        $totalExtracted = 0;
         $restored = 0;
         $skipped = 0;
         try {
+            if ($zip->numFiles > $maxFiles) {
+                throw new RuntimeException('附件备份包内条目数量过多，已拒绝解压');
+            }
             for ($i = 0; $i < $zip->numFiles; $i++) {
                 $rawName = (string) $zip->getNameIndex($i);
                 $stat = $zip->statIndex($i) ?: [];
@@ -335,7 +382,9 @@ final class Backup
                 if (!is_dir($dir) && !@mkdir($dir, $isVault ? 0750 : 0755, true)) {
                     throw new RuntimeException('无法创建还原目录：' . dirname($parsed['rel']));
                 }
-                if (is_link($dir) || is_link($dest)) {
+                $rootReal = $isVault ? $vaultReal : $pubReal;
+                $dirReal = realpath($dir);
+                if ($rootReal === false || $dirReal === false || strpos($dirReal . DIRECTORY_SEPARATOR, rtrim($rootReal, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) !== 0 || is_link($dir) || is_link($dest)) {
                     $skipped++;
                     continue;
                 }
@@ -354,12 +403,35 @@ final class Backup
                     @unlink($tmpPart);
                     throw new RuntimeException('无法写入还原临时文件');
                 }
-                $copied = @stream_copy_to_stream($in, $out);
+                $copied = 0;
+                $bombHit = false;
+                while (!feof($in)) {
+                    $buf = fread($in, 65536);
+                    if ($buf === false) {
+                        break;
+                    }
+                    $bl = strlen($buf);
+                    if ($bl === 0) {
+                        continue;
+                    }
+                    $copied += $bl;
+                    $totalExtracted += $bl;
+                    if ($copied > $maxSingleBytes || $totalExtracted > $maxTotalBytes) {
+                        $bombHit = true;
+                        break;
+                    }
+                    if (fwrite($out, $buf) !== $bl) {
+                        fclose($in);
+                        fclose($out);
+                        @unlink($tmpPart);
+                        throw new RuntimeException('写入还原临时文件失败：' . $parsed['rel']);
+                    }
+                }
                 fclose($in);
                 fclose($out);
-                if ($copied === false) {
+                if ($bombHit) {
                     @unlink($tmpPart);
-                    throw new RuntimeException('解压文件失败：' . $parsed['rel']);
+                    throw new RuntimeException('检测到异常解压体积（疑似压缩炸弹），已中止还原');
                 }
                 if (!@rename($tmpPart, $dest)) {
                     if (!@copy($tmpPart, $dest)) {

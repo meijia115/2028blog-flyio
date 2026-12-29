@@ -41,19 +41,12 @@ final class App
         header('X-Content-Type-Options: nosniff');
         header('X-Frame-Options: SAMEORIGIN');
         header('Referrer-Policy: strict-origin-when-cross-origin');
-        $cspNonce = self::cspNonce();
-        header(
-            "Content-Security-Policy: default-src 'self'; "
-            . "script-src 'self' 'nonce-{$cspNonce}' https://challenges.cloudflare.com; "
-            . "style-src 'self' 'unsafe-inline'; "
-            . "img-src 'self' data: blob: https:; "
-            . "frame-src https://challenges.cloudflare.com; "
-            . "object-src 'none'; "
-            . "base-uri 'self'; "
-            . "frame-ancestors 'self';"
-        );
-        if (Request::isHttps()) {
+        header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+        header('Content-Security-Policy: ' . self::buildCspHeader());
+        if (Request::isHttps() && Settings::get('hsts_include_subdomains', '0') === '1') {
             header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+        } elseif (Request::isHttps()) {
+            header('Strict-Transport-Security: max-age=31536000');
         }
 
         $router = new Router();
@@ -71,6 +64,7 @@ final class App
         $isApiPath = strpos($path, '/api/') === 0;
         $isTodoPath = $path === '/todo' || strpos($path, '/todo/') === 0;
         $isDriveAction = (bool) preg_match('#^/drive/\d+/(download|lyrics|preview)$#', $path);
+        $isAnonDriveDownload = !$hasSessCookie && (bool) preg_match('#^/drive/\d+/download$#', $path);
         $needsCaptchaSess = Settings::get('comment_captcha', '0') === '1'
             && ($path === '/guestbook' || strpos($path, '/post/') === 0 || strpos($path, '/album/') === 0 || (bool) preg_match('#^/drive/\d+$#', $path));
         $isAnonPublicGet = $isIndexEntry
@@ -86,7 +80,7 @@ final class App
             && !isset($_GET['login'])
             && !$needsCaptchaSess;
 
-        if (!$isProbeOrSeo && !$isCron && !$isAnonMedia && !$isAnonPublicGet) {
+        if (!$isProbeOrSeo && !$isCron && !$isAnonMedia && !$isAnonDriveDownload && !$isAnonPublicGet) {
             Session::start();
             Auth::boot();
         }
@@ -133,11 +127,9 @@ final class App
 
         $code = http_response_code();
         if (($code === false || $code === 200) && session_status() !== PHP_SESSION_ACTIVE && !headers_sent() && self::isHtmlResponse()) {
-            $stableBody = $cspNonce !== '' ? str_replace($cspNonce, '', $body) : $body;
-            $etag = '"' . sha1($stableBody) . '"';
+            $etag = '"' . sha1($body) . '"';
             header('Cache-Control: public, max-age=60, stale-while-revalidate=300');
             header('ETag: ' . $etag);
-            header('Vary: Cookie');
             $ifNoneMatch = trim((string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''));
             if ($ifNoneMatch !== '' && self::etagMatches($ifNoneMatch, $etag)) {
                 http_response_code(304);
@@ -174,12 +166,125 @@ final class App
         return false;
     }
 
-    /** 主动清理首页片段缓存（文章 / 相册 / 设置变更时调用） */
+    /** 主动清理首页片段缓存及 Sitemap/RSS 缓存（文章 / 相册 / 设置变更时调用） */
     public static function invalidateHomeCache(): void
     {
-        $file = SY_DATA . '/cache/home.json';
+        $cacheDir = SY_DATA . '/cache';
+        $file = $cacheDir . '/home.json';
         if (is_file($file) && !@unlink($file)) {
             self::log('清理首页缓存失败：' . $file);
+        }
+        foreach (array_merge(glob($cacheDir . '/sitemap-*.xml') ?: [], glob($cacheDir . '/feed-*.xml') ?: []) as $xmlFile) {
+            if (is_file($xmlFile)) {
+                @unlink($xmlFile);
+            }
+        }
+    }
+
+    /** 规范提取 URL 的 origin（scheme://host[:port]）用于 CSP 白名单 */
+    public static function urlOrigin(string $rawUrl): ?string
+    {
+        $rawUrl = trim($rawUrl);
+        if ($rawUrl === '' || !preg_match('#^https?://#i', $rawUrl) || filter_var($rawUrl, FILTER_VALIDATE_URL) === false) {
+            return null;
+        }
+        $p = parse_url($rawUrl);
+        if (!is_array($p) || empty($p['scheme']) || empty($p['host'])) {
+            return null;
+        }
+        $scheme = strtolower((string) $p['scheme']);
+        if ($scheme !== 'http' && $scheme !== 'https') {
+            return null;
+        }
+        $host = (string) $p['host'];
+        $port = isset($p['port']) ? ':' . (int) $p['port'] : '';
+        return $scheme . '://' . $host . $port;
+    }
+
+    /** 按已启用功能动态生成零 nonce CSP（彻底消除 304 + nonce 冲突，并放行 R2/S3/Office/字体库） */
+    private static function buildCspHeader(): string
+    {
+        $fontOrigins = [];
+        $styleOrigins = [];
+        $connectOrigins = ['https://challenges.cloudflare.com'];
+        $mediaOrigins = [];
+        $frameOrigins = ['https://challenges.cloudflare.com', 'https://view.officeapps.live.com'];
+        $imgOrigins = [];
+
+        if (Settings::get('font_mode', 'local') === 'cdn') {
+            $fo = self::urlOrigin((string) Settings::get('font_cdn', ''));
+            if ($fo !== null) {
+                $fontOrigins[] = $fo;
+                $styleOrigins[] = $fo;
+            }
+        }
+        try {
+            if (class_exists('Storage')) {
+                foreach (Storage::all() as $st) {
+                    if (($st['status'] ?? '') !== 'online') {
+                        continue;
+                    }
+                    $t = (string) ($st['type'] ?? '');
+                    if ($t !== 's3' && $t !== 'openlist') {
+                        continue;
+                    }
+                    $cfg = Storage::config($st);
+                    foreach (['public_url', 'endpoint', 'url'] as $k) {
+                        $orig = self::urlOrigin((string) ($cfg[$k] ?? ''));
+                        if ($orig === null) {
+                            continue;
+                        }
+                        $connectOrigins[] = $orig;
+                        $mediaOrigins[] = $orig;
+                        $frameOrigins[] = $orig;
+                        $imgOrigins[] = $orig;
+                        // S3 虚拟主机样式（如 https://<bucket>.<endpoint>）需放行 bucket 子域
+                        if ($t === 's3' && $k === 'endpoint' && !empty($cfg['bucket'])) {
+                            $ep = parse_url($orig);
+                            $b = preg_replace('/[^a-zA-Z0-9\-]/', '', (string) $cfg['bucket']);
+                            if ($b !== '' && !empty($ep['host']) && !filter_var($ep['host'], FILTER_VALIDATE_IP)) {
+                                $bOrig = $ep['scheme'] . '://' . $b . '.' . $ep['host'] . (isset($ep['port']) ? ':' . (int) $ep['port'] : '');
+                                $connectOrigins[] = $bOrig;
+                                $mediaOrigins[] = $bOrig;
+                                $frameOrigins[] = $bOrig;
+                                $imgOrigins[] = $bOrig;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            // 存储表未就绪时回退安全默认值
+        }
+
+        $uniq = static function (array $list): string {
+            $u = array_values(array_unique(array_filter($list, 'strlen')));
+            return $u ? ' ' . implode(' ', $u) : '';
+        };
+        return "default-src 'self'; "
+            . "script-src 'self' https://challenges.cloudflare.com; "
+            . "style-src 'self' 'unsafe-inline'" . $uniq($styleOrigins) . "; "
+            . "font-src 'self' data:" . $uniq($fontOrigins) . "; "
+            . "img-src 'self' data: blob: https:" . $uniq($imgOrigins) . "; "
+            . "media-src 'self' blob: data: https:" . $uniq($mediaOrigins) . "; "
+            . "connect-src 'self'" . $uniq($connectOrigins) . "; "
+            . "frame-src 'self'" . $uniq($frameOrigins) . "; "
+            . "object-src 'none'; "
+            . "base-uri 'self'; "
+            . "form-action 'self'; "
+            . "frame-ancestors 'self';";
+    }
+
+    /** 为指定本机上传根目录写入 Apache 禁脚本与禁 XML/HTML/SVG 规则 */
+    public static function protectLocalUploadDir(string $dir): void
+    {
+        $noExec = "<FilesMatch \"\\.(php\\d?|phtml|phtm|phar|pl|py|rb|cgi|sh|bat|cmd|ps1|html?|xhtml|xht|mhtml|mht|svgz?|xml|xsl|xslt|rdf|rss|atom|mathml|hta|swf)$\">\n  <IfModule mod_authz_core.c>\n    Require all denied\n  </IfModule>\n  <IfModule !mod_authz_core.c>\n    Deny from all\n  </IfModule>\n</FilesMatch>\n";
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+        $f = rtrim($dir, '/\\') . '/.htaccess';
+        if (is_dir($dir) && trim((string) @file_get_contents($f)) !== trim($noExec)) {
+            @file_put_contents($f, $noExec);
         }
     }
 
@@ -188,15 +293,7 @@ final class App
      */
     public static function ensureProtectedDirs(): void
     {
-        $noExec = "<FilesMatch \"\\.(php\\d?|phtml|phar|pl|py|cgi|sh|html?|xhtml|mhtml|svgz?|hta|swf)$\">\n  <IfModule mod_authz_core.c>\n    Require all denied\n  </IfModule>\n  <IfModule !mod_authz_core.c>\n    Deny from all\n  </IfModule>\n</FilesMatch>\n";
-        $uploadsDir = SY_ROOT . '/uploads';
-        if (!is_dir($uploadsDir)) {
-            @mkdir($uploadsDir, 0755, true);
-        }
-        $f = $uploadsDir . '/.htaccess';
-        if (is_dir($uploadsDir) && trim((string) @file_get_contents($f)) !== trim($noExec)) {
-            @file_put_contents($f, $noExec);
-        }
+        self::protectLocalUploadDir(SY_ROOT . '/uploads');
 
         $deny = "<IfModule mod_authz_core.c>\n  Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n  Deny from all\n</IfModule>\n";
         $denyDirs = [
@@ -271,16 +368,16 @@ final class App
                 }
             }
 
-            foreach (DB::all('SELECT p.storage_id, p.path, p.thumb_path, a.visibility FROM ' . DB::t('photos') . ' p JOIN ' . DB::t('albums') . ' a ON a.id = p.album_id') as $ph) {
-                $priv = ($ph['visibility'] ?? 'public') !== 'public';
+            foreach (DB::all('SELECT p.storage_id, p.path, p.thumb_path, p.is_hidden, a.visibility FROM ' . DB::t('photos') . ' p JOIN ' . DB::t('albums') . ' a ON a.id = p.album_id') as $ph) {
+                $priv = ($ph['visibility'] ?? 'public') !== 'public' || !empty($ph['is_hidden']);
                 Storage::syncPrivacy((int) $ph['storage_id'], (string) $ph['path'], $priv);
                 if (!empty($ph['thumb_path'])) {
                     Storage::syncPrivacy((int) $ph['storage_id'], (string) $ph['thumb_path'], $priv);
                 }
             }
 
-            foreach (DB::all('SELECT f.storage_id, f.path, f.visibility, COALESCE(c.visibility, \'public\') AS cat_vis FROM ' . DB::t('drive_files') . ' f LEFT JOIN ' . DB::t('categories') . ' c ON c.id = f.category_id') as $df) {
-                $priv = ($df['cat_vis'] ?? 'public') === 'private' || ($df['visibility'] ?? 'public') !== 'public';
+            foreach (DB::all('SELECT f.storage_id, f.path, f.visibility, f.is_hidden, COALESCE(c.visibility, \'public\') AS cat_vis FROM ' . DB::t('drive_files') . ' f LEFT JOIN ' . DB::t('categories') . ' c ON c.id = f.category_id') as $df) {
+                $priv = ($df['cat_vis'] ?? 'public') === 'private' || ($df['visibility'] ?? 'public') !== 'public' || !empty($df['is_hidden']);
                 Storage::syncPrivacy((int) $df['storage_id'], (string) $df['path'], $priv);
             }
 
@@ -345,15 +442,20 @@ final class App
 
     public static function log($message): void
     {
+        $line = '[' . date('Y-m-d H:i:s') . '] ' . $message . "\n";
+        if (getenv('SY_LOG_STDERR') === '1') {
+            @file_put_contents('php://stderr', $line);
+        }
         $dir = SY_DATA . '/logs';
         if (!is_dir($dir)) {
-            @mkdir($dir, 0755, true);
+            @mkdir($dir, 0750, true);
         }
-        @file_put_contents(
-            $dir . '/error-' . date('Ym') . '.log',
-            '[' . date('Y-m-d H:i:s') . '] ' . $message . "\n",
-            FILE_APPEND | LOCK_EX
-        );
+        $file = $dir . '/error-' . date('Ym') . '.log';
+        // 单月日志文件上限 10 MB，防止异常循环打爆虚拟主机或容器磁盘
+        if (is_file($file) && (int) @filesize($file) > 10 * 1024 * 1024) {
+            @rename($file, $file . '.1');
+        }
+        @file_put_contents($file, $line, FILE_APPEND | LOCK_EX);
     }
 
     private static function initErrors(): void
@@ -362,9 +464,14 @@ final class App
         error_reporting(E_ALL);
         ini_set('display_errors', $debug ? '1' : '0');
 
-        set_error_handler(function ($severity, $message, $file, $line) {
+        set_error_handler(function ($severity, $message, $file, $line) use ($debug) {
             if (!(error_reporting() & $severity)) {
                 return false;
+            }
+            // 生产环境不因 PHP 8.x 弃用/提示（如 E_DEPRECATED / E_NOTICE）把整站打成 HTTP 500
+            if (!$debug && in_array($severity, [E_DEPRECATED, E_USER_DEPRECATED, E_NOTICE, E_USER_NOTICE, E_STRICT], true)) {
+                self::log("PHP({$severity}): {$message} in {$file}:{$line}");
+                return true;
             }
             throw new ErrorException($message, 0, $severity, $file, $line);
         });

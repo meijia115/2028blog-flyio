@@ -322,20 +322,25 @@
     var id = parseInt(itemEl.getAttribute('data-id') || '0', 10) || 0;
     if (!id) return;
     var title = itemEl.getAttribute('data-text') || '该事项';
-    if (!confirm('确定删除「' + title + '」吗？（可在统计报表的软删除记录中恢复）')) return;
-    apiPost(SY.api.todoDelete, { ids: String(id) }).then(function (r) {
-      if (!r || !r.ok) {
-        showToastMsg((r && r.msg) || '删除失败');
-        return;
-      }
-      var listEl = itemEl.parentNode;
-      itemEl.remove();
-      refreshEmptyHint(listEl);
-      if (typeof updateQuadrantCounts === 'function') updateQuadrantCounts();
-      showToastMsg('已移入软删除记录');
-      if (reportModal && !reportModal.classList.contains('hidden')) {
-        loadReport();
-      }
+    var confirmFn = typeof window.syConfirm === 'function'
+      ? function () { return window.syConfirm({ title: '移除事项', msg: '确定删除「' + title + '」吗？（可在统计报表的软删除记录中恢复）', okText: '确定删除', danger: true }); }
+      : function () { return Promise.resolve(window.confirm('确定删除「' + title + '」吗？（可在统计报表的软删除记录中恢复）')); };
+    confirmFn().then(function (yes) {
+      if (!yes) return;
+      apiPost(SY.api.todoDelete, { ids: String(id) }).then(function (r) {
+        if (!r || !r.ok) {
+          showToastMsg((r && r.msg) || '删除失败');
+          return;
+        }
+        var listEl = itemEl.parentNode;
+        itemEl.remove();
+        refreshEmptyHint(listEl);
+        if (typeof updateQuadrantCounts === 'function') updateQuadrantCounts();
+        showToastMsg('已移入软删除记录');
+        if (reportModal && !reportModal.classList.contains('hidden')) {
+          loadReport();
+        }
+      });
     });
   }
 
@@ -847,9 +852,14 @@
       if (startBtn) startBtn.textContent = interval ? '暂停' : '开始';
       document.title = interval ? fmt(seconds) + ' ' + (phase === 'work' ? '专注中' : '休息中') : baseTitle;
     }
+    var sharedAudioCtx = null;
     function chime() {
       try {
-        var ctx = new (window.AudioContext || window.webkitAudioContext)();
+        var AudioCtor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtor) return;
+        if (!sharedAudioCtx) sharedAudioCtx = new AudioCtor();
+        if (sharedAudioCtx.state === 'suspended' && sharedAudioCtx.resume) sharedAudioCtx.resume();
+        var ctx = sharedAudioCtx;
         [0, 0.35, 0.7].forEach(function (t) {
           var o = ctx.createOscillator(), g = ctx.createGain();
           o.frequency.value = 660; o.connect(g); g.connect(ctx.destination);

@@ -2,7 +2,8 @@
 (function (global) {
   'use strict';
 
-  var cfg = global.SY_DRIVE_FILE || null;
+  var cfg = global.SY_DRIVE_FILE || (typeof global.readJsonConfig === 'function' ? global.readJsonConfig('sy-drive-file-config') : null);
+  if (cfg) global.SY_DRIVE_FILE = cfg;
   if (!cfg || !cfg.current) return;
 
   var playlist = Array.isArray(cfg.playlist) && cfg.playlist.length ? cfg.playlist : [cfg.current];
@@ -478,7 +479,8 @@
             if (idx >= 0 && nodes[idx]) {
               var node = nodes[idx];
               var targetTop = node.offsetTop - lrcScroll.clientHeight / 2 + node.clientHeight / 2;
-              lrcScroll.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+              if (lrcScroll.scrollTo) lrcScroll.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+    else lrcScroll.scrollTop = Math.max(0, targetTop);
             }
           }
         });
@@ -782,7 +784,10 @@
     cancelAutoNext();
     activeFetchSeq++;
     if (document.fullscreenElement || document.webkitFullscreenElement) {
-      if (document.exitFullscreen) document.exitFullscreen().catch(function () {});
+      if (document.exitFullscreen) {
+        var fsRes = document.exitFullscreen();
+        if (fsRes && fsRes.catch) fsRes.catch(function () {});
+      }
       else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
     }
     var modal = el('preview-modal');

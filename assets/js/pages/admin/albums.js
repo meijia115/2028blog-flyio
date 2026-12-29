@@ -378,8 +378,10 @@
 /* ===== 第 1 轮反馈新增：筛选 / 目录选择器 / 封面选择器 ===== */
 (function (global) {
   'use strict';
-  var ROOT_DIR = (global.SY_ALBUM && SY_ALBUM.root) || '/albums/';
-  var STORE_ID = (global.SY_ALBUM && SY_ALBUM.storeId) || 0;
+  var albumCfg = global.SY_ALBUM || (typeof global.readJsonConfig === 'function' ? global.readJsonConfig('sy-album-config') : null) || {};
+  global.SY_ALBUM = albumCfg;
+  var ROOT_DIR = albumCfg.root || '/albums/';
+  var STORE_ID = albumCfg.storeId || 0;
   function $(id) { return document.getElementById(id); }
   function openModal(id) { SYAdmin.modal.open(id); }
   function closeModal(id) { SYAdmin.modal.close(id); }
@@ -908,7 +910,15 @@
           ctx.clearRect(0, 0, nw, nh);
           ctx.drawImage(img, 0, 0, nw, nh);
           canvas.toBlob(function (blob) {
-            finish(blob ? { blob: blob, width: w, height: h } : null);
+            if (!blob) { finish(null); return; }
+            if (blob.type === 'image/webp') {
+              finish({ blob: blob, width: w, height: h });
+              return;
+            }
+            /* Safari 15 及部分旧内核不支持 WebP 编码时会静默回退 PNG，此处改为体积更小的 JPEG */
+            canvas.toBlob(function (jpegBlob) {
+              finish(jpegBlob ? { blob: jpegBlob, width: w, height: h } : { blob: blob, width: w, height: h });
+            }, 'image/jpeg', 0.82);
           }, 'image/webp', 0.82);
         } catch (e) {
           finish(null);
@@ -957,7 +967,8 @@
         fd.append('size', String(meta.size || 0));
         fd.append('strip_gps', stripGps);
         if (thumbRes && thumbRes.blob) {
-          fd.append('thumb', thumbRes.blob, thumbRes.blob.type === 'image/webp' ? 'thumb.webp' : 'thumb.png');
+          var tExt = thumbRes.blob.type === 'image/webp' ? 'webp' : (thumbRes.blob.type === 'image/jpeg' ? 'jpg' : 'png');
+          fd.append('thumb', thumbRes.blob, 'thumb.' + tExt);
           fd.append('width', String(thumbRes.width));
           fd.append('height', String(thumbRes.height));
         }

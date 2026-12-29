@@ -15,7 +15,7 @@ $activeSub = in_array((string) ($sub ?? 'business'), ['business', 'media'], true
 ?>
 <?php View::start('after'); ?>
 <!-- 实例编辑/新增 弹窗 -->
-<div class="modal-overlay" id="instance-modal">
+<div class="modal-overlay" id="instance-modal" role="dialog" aria-modal="true">
   <div class="modal-content max-w-[680px]">
     <div class="modal-head">
       <h3 id="instance-modal-title">添加存储实例</h3>
@@ -92,7 +92,7 @@ $activeSub = in_array((string) ($sub ?? 'business'), ['business', 'media'], true
 </div>
 
 <!-- 目录浏览器 弹窗 -->
-<div class="modal-overlay" id="path-browser-modal">
+<div class="modal-overlay" id="path-browser-modal" role="dialog" aria-modal="true">
   <div class="modal-content max-w-[680px]">
     <div class="modal-head">
       <h3>浏览目录</h3>

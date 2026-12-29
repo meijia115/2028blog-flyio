@@ -10,7 +10,7 @@
  * @var array      $volumes  分类 id => 固定卷号
  */
 ?>
-<main id="main-content" class="flex-1 tex-paper flex flex-col shadow-[inset_15px_0_20px_-10px_rgba(0,0,0,0.1)] relative">
+<main id="main-content" class="flex-1 tex-paper flex flex-col shadow-[inset_15px_0_20px_-10px_rgba(0,0,0,0.1)] relative" data-group-filter="drive" data-client-switch="<?= (!$current && $q === '' && (int) $result['pages'] <= 1) ? '1' : '0' ?>" data-base-url="<?= e(url('drive')) ?>" data-init-cat="<?= $current ? (int) $current['id'] : '' ?>">
   <span class="watermark watermark-tl" aria-hidden="true">阁</span>
   <span class="watermark watermark-br" aria-hidden="true">存</span>
   <div class="flex-1 p-6 md:p-12 relative z-10">
@@ -92,64 +92,3 @@
       'query'  => array_filter(['q' => $q]),
   ]); ?>
 </main>
-<script nonce="<?= e(App::cspNonce()) ?>">
-(function () {
-  var links = document.querySelectorAll('.index-link[data-drive-index]');
-  var groups = document.querySelectorAll('details.drive-group[data-cat]');
-  if (!links.length || !groups.length) return;
-
-  function setActive(key) {
-    links.forEach(function (l) {
-      l.classList.toggle('active', l.getAttribute('data-drive-index') === String(key));
-    });
-  }
-
-  function focusGroup(key, doScroll) {
-    if (key === 'all') {
-      setActive('all');
-      groups.forEach(function (d) { d.open = true; });
-      return true;
-    }
-    var target = document.getElementById('drive-group-' + key);
-    if (!target) return false;
-    setActive(key);
-    groups.forEach(function (d) { d.open = (d === target); });
-    if (doScroll) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-    return true;
-  }
-
-  var canClientSwitch = <?= (!$current && $q === '' && (int) $result['pages'] <= 1) ? 'true' : 'false' ?>;
-  links.forEach(function (link) {
-    link.addEventListener('click', function (e) {
-      if (!canClientSwitch) return;
-      var key = this.getAttribute('data-drive-index') || 'all';
-      if (key === 'all') {
-        e.preventDefault();
-        focusGroup('all', false);
-        if (window.history && history.replaceState) {
-          history.replaceState(null, '', <?= json_encode(url('drive'), JSON_UNESCAPED_SLASHES) ?>);
-        }
-        return;
-      }
-      if (focusGroup(key, true)) {
-        e.preventDefault();
-        if (window.history && history.replaceState) {
-          history.replaceState(null, '', '#drive-group-' + key);
-        }
-      }
-    });
-  });
-
-  var hashMatch = (location.hash || '').match(/^#drive-group-(\d+)$/);
-  if (hashMatch) {
-    focusGroup(hashMatch[1], true);
-  } else {
-    var initCat = <?= $current ? json_encode((string) $current['id']) : 'null' ?>;
-    if (initCat !== null) {
-      focusGroup(initCat, true);
-    }
-  }
-})();
-</script>

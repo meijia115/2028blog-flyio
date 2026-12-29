@@ -195,8 +195,9 @@ final class AdminAlbumController
         if ($old) {
             DB::update('albums', $data, 'id = ?', [$id]);
             if ((string) $old['visibility'] !== $vis) {
-                $isPriv = $vis !== 'public';
-                foreach (DB::all('SELECT storage_id, path, thumb_path FROM ' . DB::t('photos') . ' WHERE album_id = ?', [$id]) as $ph) {
+                $albumPriv = $vis !== 'public';
+                foreach (DB::all('SELECT storage_id, path, thumb_path, is_hidden FROM ' . DB::t('photos') . ' WHERE album_id = ?', [$id]) as $ph) {
+                    $isPriv = $albumPriv || !empty($ph['is_hidden']);
                     Storage::syncPrivacy((int) $ph['storage_id'], (string) $ph['path'], $isPriv);
                     if (!empty($ph['thumb_path'])) {
                         Storage::syncPrivacy((int) $ph['storage_id'], (string) $ph['thumb_path'], $isPriv);
@@ -251,6 +252,9 @@ final class AdminAlbumController
     /** 上传：一次一张（前端逐张上传并显示进度），自动生成缩略图、读取 EXIF */
     public static function upload(): void
     {
+        if (Auth::check() && empty($_POST) && empty($_FILES) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+            Api::fail('上传体积超过服务器 post_max_size 上限（' . ini_get('post_max_size') . '），请调大 PHP 限制');
+        }
         Api::admin();
         @set_time_limit(300);
         $album = Album::find(Api::int('album_id'));
@@ -262,9 +266,7 @@ final class AdminAlbumController
             Api::fail('没有收到文件，可能超过了服务器上传上限（' . ini_get('upload_max_filesize') . '）');
         }
         $f = $files[0];
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_write_close();
-        }
+        Session::release();
         $thumb = null;
         $webpTmp = null;
         $cleanTmp = null;
@@ -360,19 +362,24 @@ final class AdminAlbumController
         Api::ok([], '照片信息已保存');
     }
 
-    /** 异步切换照片隐藏/显示状态 */
+    /** 异步切换照片隐藏/显示状态（同步物理文件与缩略图至隔离库） */
     public static function photoToggleHidden(): void
     {
         Api::admin();
         $id = Api::int('id');
-        $ph = DB::one('SELECT id, is_hidden FROM ' . DB::t('photos') . ' WHERE id = ?', [$id]);
+        $ph = DB::one('SELECT p.id, p.storage_id, p.path, p.thumb_path, p.is_hidden, a.visibility FROM ' . DB::t('photos') . ' p JOIN ' . DB::t('albums') . ' a ON a.id = p.album_id WHERE p.id = ?', [$id]);
         if (!$ph) {
             Api::fail('照片不存在', 404);
         }
         $next = empty($ph['is_hidden']) ? 1 : 0;
         DB::update('photos', ['is_hidden' => $next, 'updated_at' => now()], 'id = ?', [$id]);
+        $isPriv = ($ph['visibility'] ?? 'public') !== 'public' || $next === 1;
+        Storage::syncPrivacy((int) $ph['storage_id'], (string) $ph['path'], $isPriv);
+        if (!empty($ph['thumb_path'])) {
+            Storage::syncPrivacy((int) $ph['storage_id'], (string) $ph['thumb_path'], $isPriv);
+        }
         App::invalidateHomeCache();
-        Api::ok(['id' => $id, 'is_hidden' => $next], $next ? '照片已设为隐藏（前台不展示）' : '照片已恢复前台显示');
+        Api::ok(['id' => $id, 'is_hidden' => $next], $next ? '照片已设为隐藏（前台不展示且已移入隔离库）' : '照片已恢复前台显示');
     }
 
     public static function photoDelete(): void
@@ -452,9 +459,7 @@ final class AdminAlbumController
             ? @getimagesize((string) $clientThumb['tmp_name'])
             : false;
         $hasClientThumb = is_array($clientThumbInfo);
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_write_close();
-        }
+        Session::release();
 
         $thumbLocal = null;
         $srvThumbTmp = null;
@@ -597,10 +602,11 @@ final class AdminAlbumController
         DB::update('photos', ['album_id' => (int) $to['id'], 'updated_at' => now()], "id IN ({$in})", $ids);
         DB::update('albums', ['cover_photo_id' => 0], "cover_photo_id IN ({$in}) AND id <> ?", array_merge($ids, [(int) $to['id']]));
         $toPriv = ($to['visibility'] ?? 'public') !== 'public';
-        foreach (DB::all("SELECT storage_id, path, thumb_path FROM " . DB::t('photos') . " WHERE id IN ({$in})", $ids) as $ph) {
-            Storage::syncPrivacy((int) $ph['storage_id'], (string) $ph['path'], $toPriv);
+        foreach (DB::all("SELECT storage_id, path, thumb_path, is_hidden FROM " . DB::t('photos') . " WHERE id IN ({$in})", $ids) as $ph) {
+            $isPriv = $toPriv || !empty($ph['is_hidden']);
+            Storage::syncPrivacy((int) $ph['storage_id'], (string) $ph['path'], $isPriv);
             if (!empty($ph['thumb_path'])) {
-                Storage::syncPrivacy((int) $ph['storage_id'], (string) $ph['thumb_path'], $toPriv);
+                Storage::syncPrivacy((int) $ph['storage_id'], (string) $ph['thumb_path'], $isPriv);
             }
         }
         foreach ($from as $a) {

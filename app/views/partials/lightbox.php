@@ -3,7 +3,7 @@
   <div class="lightbox-stage">
     <div class="lightbox-stage-view">
       <div class="lightbox-img-area">
-        <img src="" alt="" width="1200" height="800" decoding="async">
+        <img alt="" width="1200" height="800" decoding="async">
       </div>
       <div class="lightbox-loading" role="status" aria-live="polite">
         <i class="ph ph-spinner lightbox-spinner" aria-hidden="true"></i>
@@ -21,7 +21,7 @@
         </div>
         <div class="lightbox-head-actions">
           <button type="button" class="lightbox-tool-btn" id="lightbox-zoom" title="放大 / 还原"><i class="ph ph-magnifying-glass-plus"></i></button>
-          <a class="lightbox-tool-btn" id="lightbox-dl" href="#" target="_blank" download title="下载 / 查看原图"><i class="ph ph-download-simple"></i></a>
+          <a class="lightbox-tool-btn" id="lightbox-dl" href="#" target="_blank" rel="noopener noreferrer" download title="下载 / 查看原图" aria-label="下载或查看原图"><i class="ph ph-download-simple"></i></a>
           <button type="button" class="lightbox-close" data-action="lightbox-close" aria-label="关闭"><i class="ph ph-x"></i></button>
         </div>
       </div>

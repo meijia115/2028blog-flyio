@@ -26,7 +26,12 @@ final class Seo
     {
         $path = self::staticFaviconPath();
         $dir = dirname($path);
-        if (!is_dir($dir) && !@mkdir($dir, 0755, true)) {
+        if (!is_dir($dir)) {
+            if (!is_writable(dirname($dir)) || !@mkdir($dir, 0755, true)) {
+                return false;
+            }
+        }
+        if (!is_writable($dir)) {
             return false;
         }
         $svg = self::sealSvg($char);
@@ -80,12 +85,30 @@ final class Seo
             . '</svg>' . "\n";
     }
 
-    /** 当前协议 + 主机来源（过滤非法字符，防 Host 头注入） */
+    /** 当前协议 + 主机来源（支持 config.php 配置 site_url / allowed_hosts 防 Host 头注入） */
     public static function origin(): string
     {
+        $cfgUrl = rtrim(trim((string) App::config('site_url', '')), '/');
+        if ($cfgUrl !== '' && preg_match('#^https?://[a-zA-Z0-9.\-:\[\]]+$#', $cfgUrl)) {
+            return $cfgUrl;
+        }
         $scheme = Request::isHttps() ? 'https' : 'http';
         $host = (string) ($_SERVER['HTTP_HOST'] ?? ($_SERVER['SERVER_NAME'] ?? 'localhost'));
         $host = preg_replace('/[^a-zA-Z0-9.\-:\[\]]/', '', $host);
+        $allowed = App::config('allowed_hosts', []);
+        if (is_array($allowed) && $allowed) {
+            $bareHost = strtolower((string) preg_replace('/:\d+$/', '', $host));
+            $ok = false;
+            foreach ($allowed as $ah) {
+                if (strtolower(trim((string) $ah)) === $bareHost) {
+                    $ok = true;
+                    break;
+                }
+            }
+            if (!$ok) {
+                $host = preg_replace('/[^a-zA-Z0-9.\-:\[\]]/', '', (string) ($_SERVER['SERVER_NAME'] ?? 'localhost'));
+            }
+        }
         if ($host === '') {
             $host = 'localhost';
         }
@@ -224,7 +247,7 @@ final class Seo
                                 $albDesc = self::cleanDesc(
                                     (string) $album['title']
                                     . (!empty($album['location']) ? ' · ' . $album['location'] : '')
-                                    . '（共 ' . (int) ($album['photo_count'] ?? 0) . ' 张照片）'
+                                    . '（共 ' . (int) ($album['visible_photo_count'] ?? $album['photo_count'] ?? 0) . ' 张照片）'
                                 );
                             }
                             if ($albDesc !== '') {

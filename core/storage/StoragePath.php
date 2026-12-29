@@ -83,7 +83,7 @@ final class StoragePath
             }
             if (is_dir($dir) && is_writable($dir)) {
                 if (mt_rand(1, 25) === 1) {
-                    $expire = time() - 3600;
+                    $expire = time() - 21600;
                     foreach (glob($dir . '/sy*') ?: [] as $f) {
                         if (is_file($f) && (int) @filemtime($f) < $expire) {
                             @unlink($f);

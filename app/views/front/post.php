@@ -81,7 +81,7 @@ View::end();
         </ol>
       </aside>
       <?php endif; ?>
-      <article class="article-body mb-16"><?= $html ?></article>
+      <article class="article-body mb-10"><?= $html ?><p class="article-end-mark" aria-hidden="true">— 终 —</p></article>
     </div>
     <?php $postTags = Post::parseTags((string) ($post['tags'] ?? '')); if ($postTags): ?>
       <div class="post-detail-tags">

@@ -4,29 +4,58 @@ final class DashboardController
     public static function index(): void
     {
         Auth::requireAdmin();
-        $v = function (string $sql, array $p = []) { return (int) DB::val($sql, $p); };
         $P = DB::t('posts');
+        $A = DB::t('albums');
+        $F = DB::t('drive_files');
         $C = DB::t('comments');
         $monthStart = Time::toUtc(date('Y-m-01 00:00'));
+
+        $pRow = DB::one(
+            "SELECT COUNT(*) AS total,"
+            . " COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), 0) AS posts_month,"
+            . " COALESCE(SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END), 0) AS drafts,"
+            . " COALESCE(SUM(CASE WHEN is_pinned = 1 THEN 1 ELSE 0 END), 0) AS pinned,"
+            . " COALESCE(SUM(views), 0) AS views"
+            . " FROM {$P}",
+            [$monthStart]
+        ) ?: [];
+        $aRow = DB::one(
+            "SELECT COUNT(*) AS total,"
+            . " COALESCE(SUM(photo_count), 0) AS photos,"
+            . " COALESCE(SUM(CASE WHEN visibility = 'private' THEN 1 ELSE 0 END), 0) AS priv,"
+            . " COALESCE(SUM(CASE WHEN visibility = 'password' THEN 1 ELSE 0 END), 0) AS enc"
+            . " FROM {$A}"
+        ) ?: [];
+        $fRow = DB::one(
+            "SELECT COUNT(*) AS total, COALESCE(SUM(size), 0) AS file_size, COALESCE(SUM(downloads), 0) AS downloads FROM {$F}"
+        ) ?: [];
+        $cRow = DB::one(
+            "SELECT COALESCE(SUM(CASE WHEN is_read = 0 AND is_admin = 0 AND status <> 'spam' THEN 1 ELSE 0 END), 0) AS unread,"
+            . " COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS review,"
+            . " COALESCE(SUM(CASE WHEN target_type = 'guestbook' AND parent_id = 0 AND is_admin = 0 AND status <> 'spam' THEN 1 ELSE 0 END), 0) AS msgs,"
+            . " COALESCE(SUM(CASE WHEN target_type <> 'guestbook' AND parent_id = 0 AND is_admin = 0 AND status <> 'spam' THEN 1 ELSE 0 END), 0) AS cmts"
+            . " FROM {$C}"
+        ) ?: [];
+        $todoSt = Todo::stats();
         $stats = [
-            'posts'       => $v("SELECT COUNT(*) FROM {$P}"),
-            'posts_month' => $v("SELECT COUNT(*) FROM {$P} WHERE created_at >= ?", [$monthStart]),
-            'drafts'      => $v("SELECT COUNT(*) FROM {$P} WHERE status = 'draft'"),
-            'pinned'      => $v("SELECT COUNT(*) FROM {$P} WHERE is_pinned = 1"),
-            'views'       => $v("SELECT COALESCE(SUM(views),0) FROM {$P}"),
-            'albums'      => $v('SELECT COUNT(*) FROM ' . DB::t('albums')),
-            'photos'      => $v('SELECT COUNT(*) FROM ' . DB::t('photos')),
-            'album_priv'  => $v('SELECT COUNT(*) FROM ' . DB::t('albums') . " WHERE visibility = 'private'"),
-            'album_enc'   => $v('SELECT COUNT(*) FROM ' . DB::t('albums') . " WHERE visibility = 'password'"),
-            'files'       => $v('SELECT COUNT(*) FROM ' . DB::t('drive_files')),
-            'file_size'   => $v('SELECT COALESCE(SUM(size),0) FROM ' . DB::t('drive_files')),
-            'downloads'   => $v('SELECT COALESCE(SUM(downloads),0) FROM ' . DB::t('drive_files')),
-            'drive_cats'  => $v('SELECT COUNT(*) FROM ' . DB::t('categories') . " WHERE type = 'drive'"),
-            'unread'      => $v("SELECT COUNT(*) FROM {$C} WHERE is_read = 0 AND is_admin = 0 AND status <> 'spam'"),
-            'review'      => $v("SELECT COUNT(*) FROM {$C} WHERE status = 'pending'"),
-            'msgs'        => $v("SELECT COUNT(*) FROM {$C} WHERE target_type = 'guestbook' AND parent_id = 0 AND is_admin = 0 AND status <> 'spam'"),
-            'cmts'        => $v("SELECT COUNT(*) FROM {$C} WHERE target_type <> 'guestbook' AND parent_id = 0 AND is_admin = 0 AND status <> 'spam'"),
-            'todo'          => ($todoSt = Todo::stats())['todo'],
+            'posts'         => (int) ($pRow['total'] ?? 0),
+            'posts_month'   => (int) ($pRow['posts_month'] ?? 0),
+            'drafts'        => (int) ($pRow['drafts'] ?? 0),
+            'pinned'        => (int) ($pRow['pinned'] ?? 0),
+            'views'         => (int) ($pRow['views'] ?? 0),
+            'albums'        => (int) ($aRow['total'] ?? 0),
+            'photos'        => (int) ($aRow['photos'] ?? 0),
+            'album_priv'    => (int) ($aRow['priv'] ?? 0),
+            'album_enc'     => (int) ($aRow['enc'] ?? 0),
+            'files'         => (int) ($fRow['total'] ?? 0),
+            'file_size'     => (int) ($fRow['file_size'] ?? 0),
+            'downloads'     => (int) ($fRow['downloads'] ?? 0),
+            'drive_cats'    => (int) DB::val('SELECT COUNT(*) FROM ' . DB::t('categories') . " WHERE type = 'drive'"),
+            'unread'        => (int) ($cRow['unread'] ?? 0),
+            'review'        => (int) ($cRow['review'] ?? 0),
+            'msgs'          => (int) ($cRow['msgs'] ?? 0),
+            'cmts'          => (int) ($cRow['cmts'] ?? 0),
+            'todo'          => $todoSt['todo'],
             'todo_done'     => $todoSt['todo_done'],
             'todo_pending'  => $todoSt['todo_pending'],
             'todo_overdue'  => $todoSt['todo_overdue'],
@@ -60,12 +89,13 @@ final class DashboardController
         $walBytes = 0;
         $journalMode = 'n/a';
         if ($driver === 'sqlite') {
-            $dbFile = (string) (App::config('db.file') ?? App::config('db.database') ?? (SY_DATA . '/blog.db'));
-            if (is_file($dbFile)) {
-                $dbBytes = (int) filesize($dbFile);
+            $rawDbFile = (string) (App::config('db.file') ?? App::config('db.database') ?? 'data/blog.db');
+            $dbFile = SqliteDialect::resolvePath($rawDbFile);
+            if ($dbFile !== ':memory:' && is_file($dbFile)) {
+                $dbBytes = (int) @filesize($dbFile);
             }
-            if (is_file($dbFile . '-wal')) {
-                $walBytes = (int) filesize($dbFile . '-wal');
+            if ($dbFile !== ':memory:' && is_file($dbFile . '-wal')) {
+                $walBytes = (int) @filesize($dbFile . '-wal');
             }
             try {
                 $journalMode = strtoupper((string) DB::val('PRAGMA journal_mode'));
@@ -85,11 +115,15 @@ final class DashboardController
         $opcacheHitRate = null;
         $opcacheScripts = 0;
         if (function_exists('opcache_get_status')) {
-            $st = opcache_get_status(false);
-            if (is_array($st) && !empty($st['opcache_enabled'])) {
-                $opcacheEnabled = true;
-                $opcacheHitRate = round((float) ($st['opcache_statistics']['opcache_hit_rate'] ?? 0), 1);
-                $opcacheScripts = (int) ($st['opcache_statistics']['num_cached_scripts'] ?? 0);
+            try {
+                $st = @opcache_get_status(false);
+                if (is_array($st) && !empty($st['opcache_enabled'])) {
+                    $opcacheEnabled = true;
+                    $opcacheHitRate = round((float) ($st['opcache_statistics']['opcache_hit_rate'] ?? 0), 1);
+                    $opcacheScripts = (int) ($st['opcache_statistics']['num_cached_scripts'] ?? 0);
+                }
+            } catch (Throwable $e) {
+                $opcacheEnabled = false;
             }
         }
 
@@ -123,7 +157,7 @@ final class DashboardController
                 ['label' => 'Turnstile', 'ok' => Auth::turnstileActive(), 'hint' => Auth::turnstileActive() ? '已生效' : '未启用'],
                 ['label' => 'Debug 关闭', 'ok' => empty(App::config('debug', false)), 'hint' => empty(App::config('debug', false)) ? '生产安全' : '调试中'],
                 ['label' => '隔离库 vault', 'ok' => is_dir(SY_DATA . '/vault'), 'hint' => is_dir(SY_DATA . '/vault') ? '正常' : '缺失'],
-                ['label' => '严格 CSP', 'ok' => true, 'hint' => 'Nonce 生效'],
+                ['label' => '严格 CSP', 'ok' => true, 'hint' => '无内联生效'],
             ],
         ];
     }

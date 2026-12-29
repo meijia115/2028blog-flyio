@@ -29,4 +29,14 @@ $to = min($pages, $page + 3);
   <?php if ($to < $pages): ?><?php if ($to < $pages - 1): ?><span class="pagination-link disabled">…</span><?php endif; ?><a class="pagination-link" href="<?= e($link($pages)) ?>"><?= CnDate::page($pages) ?></a><?php endif; ?>
   <?php if ($page < $pages): ?><a class="pagination-link" href="<?= e($link($page + 1)) ?>">下一页</a>
   <?php else: ?><span class="pagination-link disabled">下一页</span><?php endif; ?>
+  <?php if ($pages > 5): ?>
+  <form class="pagination-jump" method="get" action="<?= e(Url::formAction($route, $params)) ?>">
+    <?= Url::formFields($route, $params) ?>
+    <?php foreach ($query as $qk => $qv): if ($qk === 'page' || $qv === null || $qv === '') { continue; } ?>
+      <input type="hidden" name="<?= e((string) $qk) ?>" value="<?= e((string) $qv) ?>">
+    <?php endforeach; ?>
+    <label class="pagination-jump-label">跳至 <input type="number" name="page" min="1" max="<?= (int) $pages ?>" value="<?= (int) $page ?>" class="pagination-jump-input" inputmode="numeric" aria-label="页码"> 页</label>
+    <button type="submit" class="pagination-link pagination-jump-btn">前往</button>
+  </form>
+  <?php endif; ?>
 </div>

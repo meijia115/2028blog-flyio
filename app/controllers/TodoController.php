@@ -223,9 +223,7 @@ final class TodoController
     public static function export(): void
     {
         Api::admin();
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_write_close();
-        }
+        Session::release();
         $report = Todo::queryReport($_POST);
 
         $detailRows = [];
@@ -296,11 +294,18 @@ final class TodoController
         header('Content-Type: text/csv; charset=UTF-8');
         header("Content-Disposition: attachment; filename=\"todo-report.csv\"; filename*=UTF-8''" . rawurlencode($fname));
         header('Cache-Control: no-store, no-cache, must-revalidate');
+        $csvSafe = static function ($v): string {
+            $s = (string) $v;
+            if ($s !== '' && preg_match('/^[=+\-@\t\r]/', $s)) {
+                return "'" . $s;
+            }
+            return $s;
+        };
         echo "\xEF\xBB\xBF";
         $fp = fopen('php://output', 'wb');
-        fputcsv($fp, ['编号', '象限', '事项标题', '详细备注', '期限类型', '约定办结日', '状态', '期限/超期说明', '办结时间', '创建时间', '软删除时间']);
+        fputcsv($fp, ['编号', '象限', '事项标题', '详细备注', '期限类型', '约定办结日', '状态', '期限/超期说明', '办结时间', '创建时间', '软删除时间'], ',', '"', '');
         foreach ($detailRows as $row) {
-            fputcsv($fp, $row);
+            fputcsv($fp, array_map($csvSafe, $row), ',', '"', '');
         }
         fclose($fp);
         exit;

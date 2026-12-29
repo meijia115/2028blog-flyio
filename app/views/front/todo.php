@@ -109,7 +109,7 @@ $icons = [1 => 'ph-fire', 2 => 'ph-compass', 3 => 'ph-clock', 4 => 'ph-feather']
 </div>
 
 <?php if ($admin): ?>
-<div id="todo-edit-modal" class="modal-overlay hidden">
+<div id="todo-edit-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
   <div class="modal-content modal-paper-bg todo-edit-dialog">
     <button type="button" class="todo-modal-close" id="todo-edit-close" aria-label="关闭"><i class="ph ph-x"></i></button>
     <h3 class="modal-title font-calli" id="todo-edit-heading">添入待办</h3>
@@ -160,7 +160,7 @@ $icons = [1 => 'ph-fire', 2 => 'ph-compass', 3 => 'ph-clock', 4 => 'ph-feather']
   </div>
 </div>
 
-<div id="todo-report-modal" class="modal-overlay hidden">
+<div id="todo-report-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
   <div class="modal-content modal-paper-bg todo-report-dialog">
     <div class="todo-report-header">
       <div class="todo-report-title-wrap">

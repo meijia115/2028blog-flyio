@@ -63,7 +63,7 @@
 
   <details class="sy-accordion mb-6" id="basic-modules-details">
     <summary class="sy-accordion-head">
-      <span class="sy-accordion-title"><i class="ph ph-toggle-right"></i><span>功能模块启停开关</span></span>
+      <span class="sy-accordion-title"><i class="ph ph-sliders-horizontal"></i><span>功能模块启停开关</span></span>
       <span class="sy-accordion-side">
         <?php
           $optMods = [
@@ -171,6 +171,38 @@
           </select></div>
       </div>
       <p class="text-sm text-hint font-hand mt-3 mb-0"><i class="ph ph-info text-[#4a6b65] mr-1"></i> 数据库里统一按世界时（UTC）保存，修改时区后，所有文章的显示时间会自动换算，不会错乱。</p>
+    </div>
+  </details>
+
+  <?php
+    $curFontMode = (string) ($s['font_mode'] ?? 'local');
+    $curFontCdn = (string) ($s['font_cdn'] ?? '');
+    $fontSummary = $curFontMode === 'cdn' ? '外部字体库（R2 / CDN）' : '本机直出（推荐）';
+  ?>
+  <details class="sy-accordion mb-6" id="basic-font-details">
+    <summary class="sy-accordion-head">
+      <span class="sy-accordion-title"><i class="ph ph-text-aa"></i><span>字体资源来源（本机 / R2 外部字体库）</span></span>
+      <span class="sy-accordion-side">
+        <span class="sy-accordion-meta" id="meta-font-mode"><?= e($fontSummary) ?></span>
+        <span class="sy-accordion-dirty" title="有未保存改动"></span>
+        <i class="ph ph-caret-right sy-accordion-caret"></i>
+      </span>
+    </summary>
+    <div class="sy-accordion-body space-y-3">
+      <p class="text-xs text-hint font-hand m-0">仅控制三套自定义中文字体（<code>assets/fonts/</code>）的加载来源，其他 CSS/JS 仍走本机。若你的站点部署在 Fly.io 新加坡等亚太节点，<strong>默认「本机直出」通常比 Cloudflare R2 更快</strong>（可复用同一条连接、少一次域名握手）。</p>
+      <div class="space-y-2 font-hand text-sm text-[#5d5d5d]">
+        <label class="check-inline"><input type="radio" name="font_mode" value="local"<?= $curFontMode !== 'cdn' ? ' checked' : '' ?>> <strong>本机直出（默认）</strong> <span class="text-hint">— 从当前服务器 <code>assets/fonts/</code> 加载</span></label><br>
+        <label class="check-inline"><input type="radio" name="font_mode" value="cdn"<?= $curFontMode === 'cdn' ? ' checked' : '' ?>> <strong>R2 / 外部字体库</strong> <span class="text-hint">— 从你自己的 HTTPS 字体库域名拉取</span></label>
+      </div>
+      <div class="form-group mb-0" id="font-cdn-wrap">
+        <label for="setting-font-cdn">外部字体库 HTTPS 地址</label>
+        <div class="flex items-center gap-2 flex-wrap">
+          <input type="url" class="form-input flex-1 min-w-[220px]" id="setting-font-cdn" name="font_cdn" value="<?= e($curFontCdn) ?>" maxlength="300" placeholder="https://fonts.example.com/fonts">
+          <button type="button" class="btn btn-outline btn-sm shrink-0" data-action="settings-font-test"><i class="ph ph-plugs-connected"></i> 检测连通性</button>
+        </div>
+        <p class="text-xs text-hint font-hand mt-1 mb-0">填到包含 <code>fonts.css</code> 的目录即可（也可以直接填完整 <code>fonts.css</code> 地址）。搭建步骤见根目录 <code>README.md</code>「R2 外部字体库配置教程」。</p>
+      </div>
+      <div id="font-test-result" class="text-xs font-hand hidden"></div>
     </div>
   </details>
 
