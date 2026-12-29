@@ -7,6 +7,7 @@ final class SettingsController
     public static function page(): void
     {
         Auth::requireAdmin();
+        Session::release();
         $tab = trim((string) ($_GET['tab'] ?? 'basic'));
         if (!in_array($tab, ['basic', 'storage', 'ai', 'security', 'backup'], true)) {
             $tab = 'basic';
@@ -546,14 +547,15 @@ final class SettingsController
         if (preg_match('/url\(\s*["\']?([^"\')\s]+\.woff2[^"\')\s]*)["\']?\s*\)/i', $r['body'], $wm)) {
             $sampleWoff = Http::resolveRelativeUrl($r['url'] !== '' ? $r['url'] : $cssUrl, $wm[1]);
             if ($sampleWoff !== '') {
-                $wr = Http::getFollowRedirects($sampleWoff, ['Accept' => '*/*', 'Origin' => Seo::origin()], 16384, 8, 3);
+                $probeOrigin = Seo::origin();
+                $wr = Http::getFollowRedirects($sampleWoff, ['Accept' => '*/*', 'Origin' => $probeOrigin], 16384, 8, 3);
                 $woffAcao = trim((string) ($wr['headers']['access-control-allow-origin'] ?? ''));
                 $woffCt = strtolower((string) ($wr['headers']['content-type'] ?? ''));
                 if ($wr['status'] < 200 || $wr['status'] >= 300) {
                     $warnings[] = '样本字体 ' . basename((string) parse_url($sampleWoff, PHP_URL_PATH)) . ' 读取失败（HTTP ' . $wr['status'] . '）';
                 } else {
                     if ($woffAcao === '') {
-                        $warnings[] = '缺少 Access-Control-Allow-Origin 跨域响应头（CORS），浏览器会拒载字体，请在 R2 配置 CORS 规则';
+                        $warnings[] = '缺少 Access-Control-Allow-Origin 跨域响应头（本次探测 Origin：' . $probeOrigin . '），请核对 R2 CORS AllowedOrigins 与后台反代模式';
                     }
                     if ($woffCt !== '' && strpos($woffCt, 'font') === false && strpos($woffCt, 'octet-stream') === false) {
                         $warnings[] = '字体 Content-Type 为 ' . $woffCt . '，建议设为 font/woff2';

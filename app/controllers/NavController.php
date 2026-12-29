@@ -62,6 +62,7 @@ final class NavController
     public static function admin(): void
     {
         Auth::requireAdmin();
+        Session::release();
         $counts = [];
         foreach (DB::all('SELECT category_id, COUNT(*) AS n FROM ' . DB::t('nav_sites') . ' GROUP BY category_id') as $r) {
             $counts[(int) $r['category_id']] = (int) $r['n'];

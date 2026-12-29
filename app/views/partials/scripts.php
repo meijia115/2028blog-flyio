@@ -7,7 +7,7 @@
 $turnstileCfg = Auth::turnstileConfig();
 $sy = [
     'assets'    => SY_A,
-    'csrf'      => session_status() === PHP_SESSION_ACTIVE ? csrf_token() : '',
+    'csrf'      => csrf_token(),
     'admin'     => is_admin(),
     'login'     => isset($_GET['login']),
     'turnstile' => [

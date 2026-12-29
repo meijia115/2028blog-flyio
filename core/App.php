@@ -85,7 +85,7 @@ final class App
             Auth::boot();
         }
         if (!$isProbeOrSeo && !$isMediaRoute) {
-            $shouldHeal = !$isIndexEntry || !$isReadMethod;
+            $shouldHeal = !$isReadMethod;
             if (!$shouldHeal) {
                 $healStamp = SY_DATA . '/tmp/selfheal.ts';
                 $lastHeal = is_file($healStamp) ? (int) @filemtime($healStamp) : 0;
@@ -204,6 +204,10 @@ final class App
     /** 按已启用功能动态生成零 nonce CSP（彻底消除 304 + nonce 冲突，并放行 R2/S3/Office/字体库） */
     private static function buildCspHeader(): string
     {
+        static $cached = null;
+        if ($cached !== null) {
+            return $cached;
+        }
         $fontOrigins = [];
         $styleOrigins = [];
         $connectOrigins = ['https://challenges.cloudflare.com'];
@@ -228,7 +232,7 @@ final class App
                     if ($t !== 's3' && $t !== 'openlist') {
                         continue;
                     }
-                    $cfg = Storage::config($st);
+                    $cfg = json_decode((string) ($st['config'] ?? ''), true) ?: [];
                     foreach (['public_url', 'endpoint', 'url'] as $k) {
                         $orig = self::urlOrigin((string) ($cfg[$k] ?? ''));
                         if ($orig === null) {
@@ -261,7 +265,7 @@ final class App
             $u = array_values(array_unique(array_filter($list, 'strlen')));
             return $u ? ' ' . implode(' ', $u) : '';
         };
-        return "default-src 'self'; "
+        return $cached = "default-src 'self'; "
             . "script-src 'self' https://challenges.cloudflare.com; "
             . "style-src 'self' 'unsafe-inline'" . $uniq($styleOrigins) . "; "
             . "font-src 'self' data:" . $uniq($fontOrigins) . "; "

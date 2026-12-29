@@ -37,10 +37,13 @@ final class Session
         @session_start();
     }
 
-    /** 幂等释放会话文件锁，供慢 I/O、远程请求与流媒体下载前调用 */
+    /** 幂等释放会话文件锁，供慢 I/O、远程请求、后台只读页渲染与流媒体下载前调用 */
     public static function release(): void
     {
         if (session_status() === PHP_SESSION_ACTIVE) {
+            if (class_exists('Csrf', true)) {
+                Csrf::token();
+            }
             @session_write_close();
         }
     }

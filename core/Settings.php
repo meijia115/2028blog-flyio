@@ -42,7 +42,7 @@ final class Settings
             'module_todo_enabled'      => '1',
             'session_days'       => '7',
             'remember_login'     => '1',
-            'ip_header_mode'     => 'direct',
+            'ip_header_mode'     => 'xff',
             'trusted_proxies'    => '',
             'turnstile_enabled'    => '0',
             'turnstile_site_key'   => '',

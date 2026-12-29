@@ -18,9 +18,6 @@ final class Request
 
     public static function ip(): string
     {
-        if (self::ipHeaderMode() === 'direct') {
-            return false;
-        }
         $remote = self::normalizeIpCandidate((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
         if ($remote === '') {
             $remote = '0.0.0.0';
@@ -38,6 +35,13 @@ final class Request
             if ($rawReal !== '') {
                 $cand = self::normalizeIpCandidate($rawReal);
                 return ($cand !== '' && !self::isTrustedProxy($cand)) ? $cand : $remote;
+            }
+        }
+        // Fly.io 等边缘反代会注入可信客户端 IP 头，优先读取
+        if ($mode === 'xff') {
+            $flyIp = self::normalizeIpCandidate((string) ($_SERVER['HTTP_FLY_CLIENT_IP'] ?? ''));
+            if ($flyIp !== '' && !self::isTrustedProxy($flyIp)) {
+                return $flyIp;
             }
         }
         // xff 模式（或 nginx 模式未收到 X-Real-IP）：严格从右向左剔除可信代理
@@ -67,14 +71,14 @@ final class Request
         }
         if (App::installed() && class_exists('Settings', true)) {
             try {
-                $v = (string) Settings::get('ip_header_mode', 'direct');
+                $v = (string) Settings::get('ip_header_mode', 'xff');
                 if (in_array($v, ['direct', 'cloudflare', 'nginx', 'xff'], true)) {
                     return $v;
                 }
             } catch (Throwable $e) {
             }
         }
-        return 'direct';
+        return 'xff';
     }
 
     /** 清洗代理头里的 IP（去除空白、引号、方括号与端口）并校验合法性 */

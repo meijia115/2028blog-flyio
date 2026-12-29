@@ -4,6 +4,7 @@ final class DashboardController
     public static function index(): void
     {
         Auth::requireAdmin();
+        Session::release();
         $P = DB::t('posts');
         $A = DB::t('albums');
         $F = DB::t('drive_files');

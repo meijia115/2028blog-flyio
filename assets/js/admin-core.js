@@ -732,10 +732,40 @@
   global.syUpdateBatchCounts = syUpdateBatchCounts;
   global.syCloseAllSelects = closeAllSelects;
 
+  function initAdminPrefetch() {
+    var prefetched = Object.create(null);
+    var timer = null;
+    var sidebar = document.getElementById('sidebar');
+    if (!sidebar) return;
+    function schedule(a) {
+      if (!a || !a.href || a.classList.contains('active')) return;
+      if (a.origin !== location.origin || a.href === location.href) return;
+      if (prefetched[a.href]) return;
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        if (prefetched[a.href]) return;
+        prefetched[a.href] = true;
+        var link = document.createElement('link');
+        link.rel = 'prefetch';
+        link.as = 'document';
+        link.href = a.href;
+        document.head.appendChild(link);
+      }, 65);
+    }
+    sidebar.addEventListener('pointerenter', function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('a.nav-link[href]') : null;
+      if (a) schedule(a);
+    }, true);
+    sidebar.addEventListener('pointerleave', function () {
+      clearTimeout(timer);
+    }, true);
+  }
+
   function initAdmin() {
     initAdminSelects();
     initBatchCounters();
     initAdminDelegation();
+    initAdminPrefetch();
   }
 
   if (document.readyState === 'loading') {

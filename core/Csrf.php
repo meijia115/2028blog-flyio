@@ -5,15 +5,22 @@
  */
 final class Csrf
 {
+    /** @var string 会话锁释放后的只读缓存，避免后台 GET 页面释放锁后丢失表单/前端令牌 */
+    private static $cached = '';
+
     public static function token(): string
     {
-        if (session_status() !== PHP_SESSION_ACTIVE) {
-            return '';
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            if (empty($_SESSION['_csrf']) || !is_string($_SESSION['_csrf'])) {
+                $_SESSION['_csrf'] = bin2hex(random_bytes(32));
+            }
+            self::$cached = $_SESSION['_csrf'];
+            return self::$cached;
         }
-        if (empty($_SESSION['_csrf']) || !is_string($_SESSION['_csrf'])) {
-            $_SESSION['_csrf'] = bin2hex(random_bytes(32));
+        if (self::$cached !== '') {
+            return self::$cached;
         }
-        return $_SESSION['_csrf'];
+        return (!empty($_SESSION['_csrf']) && is_string($_SESSION['_csrf'])) ? $_SESSION['_csrf'] : '';
     }
 
     public static function field(): string

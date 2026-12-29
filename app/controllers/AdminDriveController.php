@@ -12,6 +12,7 @@ final class AdminDriveController
     public static function index(): void
     {
         Auth::requireAdmin();
+        Session::release();
         $cats = Category::list('drive');
         $stats = [];
         foreach (DB::all('SELECT category_id, COUNT(*) AS n, COALESCE(SUM(size),0) AS s FROM ' . DB::t('drive_files') . ' GROUP BY category_id') as $r) {

@@ -39,9 +39,9 @@ RUN set -eux; \
     { \
         echo '<IfModule mpm_prefork_module>'; \
         echo '    StartServers             2'; \
-        echo '    MinSpareServers          2'; \
-        echo '    MaxSpareServers          4'; \
-        echo '    MaxRequestWorkers        10'; \
+        echo '    MinSpareServers          1'; \
+        echo '    MaxSpareServers          3'; \
+        echo '    MaxRequestWorkers        6'; \
         echo '    MaxConnectionsPerChild   500'; \
         echo '</IfModule>'; \
     } > /etc/apache2/conf-available/suiyue-mpm.conf; \
@@ -51,12 +51,12 @@ RUN set -eux; \
 RUN { \
         echo 'upload_max_filesize = 64M'; \
         echo 'post_max_size = 64M'; \
-        echo 'memory_limit = 128M'; \
+        echo 'memory_limit = 96M'; \
         echo 'max_execution_time = 60'; \
         echo 'expose_php = Off'; \
         echo 'opcache.enable = 1'; \
         echo 'opcache.enable_cli = 0'; \
-        echo 'opcache.memory_consumption = 64'; \
+        echo 'opcache.memory_consumption = 32'; \
         echo 'opcache.interned_strings_buffer = 8'; \
         echo 'opcache.max_accelerated_files = 4000'; \
         echo 'opcache.validate_timestamps = 0'; \

@@ -7,6 +7,7 @@ final class AdminPostController
     public static function index(): void
     {
         Auth::requireAdmin();
+        Session::release();
         $legacyF = (string) ($_GET['f'] ?? '');
         $statusFilter = (string) ($_GET['status'] ?? '');
         $visFilter = (string) ($_GET['vis'] ?? '');
@@ -84,6 +85,7 @@ final class AdminPostController
     public static function edit(): void
     {
         Auth::requireAdmin();
+        Session::release();
         $id = (int) ($_GET['id'] ?? 0);
         $post = $id ? Post::find($id) : null;
         if ($id && !$post) {

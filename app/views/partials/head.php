@@ -75,12 +75,13 @@ if ($fontMode === 'cdn' && $rawFontCdn !== '') {
 }
 ?>
 <?php if ($fontMode === 'cdn' && $fontCdnCss !== '' && $fontCdnOrigin !== null): ?>
+<?php $fontCdnDir = preg_replace('#/[^/]+\.css(?:[?#].*)?$#i', '', $rawFontCdn); ?>
 <link rel="preconnect" href="<?= e($fontCdnOrigin) ?>" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="<?= e($fontCdnDir . '/ma-shan-zheng-400.woff2') ?>" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="<?= e($fontCdnDir . '/noto-serif-sc-400-p1.woff2') ?>" crossorigin>
 <link rel="stylesheet" href="<?= e($fontCdnCss) ?>">
 <?php else: ?>
-<?php if (!$isAdminLayout): ?>
 <link rel="preload" as="font" type="font/woff2" href="<?= e(App::basePath() . 'assets/fonts/ma-shan-zheng-400.woff2') ?>" crossorigin>
-<?php endif; ?>
 <link rel="preload" as="font" type="font/woff2" href="<?= e(App::basePath() . 'assets/fonts/noto-serif-sc-400-p1.woff2') ?>" crossorigin>
 <link rel="stylesheet" href="<?= e(asset_url('fonts/fonts.css')) ?>">
 <?php endif; ?>

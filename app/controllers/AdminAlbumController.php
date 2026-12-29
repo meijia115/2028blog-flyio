@@ -7,6 +7,7 @@ final class AdminAlbumController
     public static function index(): void
     {
         Auth::requireAdmin();
+        Session::release();
         $t = DB::t('albums');
         $cats = Category::list('album');
         $stats = [];

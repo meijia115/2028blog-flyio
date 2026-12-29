@@ -147,6 +147,7 @@ final class CommentController
     public static function admin(): void
     {
         Auth::requireAdmin();
+        Session::release();
         $tab = ($_GET['tab'] ?? 'message') === 'comment' ? 'comment' : 'message';
         $f = (string) ($_GET['f'] ?? 'all');
         $q = mb_substr(trim((string) ($_GET['q'] ?? '')), 0, 50);
