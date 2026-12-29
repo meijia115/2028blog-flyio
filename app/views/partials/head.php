@@ -75,7 +75,7 @@ if ($fontMode === 'cdn' && $rawFontCdn !== '') {
 }
 ?>
 <?php if ($fontMode === 'cdn' && $fontCdnCss !== '' && $fontCdnOrigin !== null): ?>
-<?php $fontCdnDir = preg_replace('#/[^/]+\.css(?:[?#].*)?$#i', '', $rawFontCdn); ?>
+<?php $fontCdnDir = preg_replace('~/[^/]+\.css(?:[?#].*)?$~i', '', $rawFontCdn); ?>
 <link rel="preconnect" href="<?= e($fontCdnOrigin) ?>" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="<?= e($fontCdnDir . '/ma-shan-zheng-400.woff2') ?>" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="<?= e($fontCdnDir . '/noto-serif-sc-400-p1.woff2') ?>" crossorigin>
