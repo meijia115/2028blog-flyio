@@ -732,40 +732,205 @@
   global.syUpdateBatchCounts = syUpdateBatchCounts;
   global.syCloseAllSelects = closeAllSelects;
 
-  function initAdminPrefetch() {
-    var prefetched = Object.create(null);
-    var timer = null;
+  function resetPageHandlers() {
+    [actionHandlers, changeHandlers, inputHandlers, submitHandlers].forEach(function (map) {
+      Object.keys(map).forEach(function (k) { delete map[k]; });
+    });
+  }
+
+  function initAdminPjax() {
     var sidebar = document.getElementById('sidebar');
-    if (!sidebar) return;
-    function schedule(a) {
-      if (!a || !a.href || a.classList.contains('active')) return;
-      if (a.origin !== location.origin || a.href === location.href) return;
-      if (prefetched[a.href]) return;
-      clearTimeout(timer);
-      timer = setTimeout(function () {
-        if (prefetched[a.href]) return;
-        prefetched[a.href] = true;
-        var link = document.createElement('link');
-        link.rel = 'prefetch';
-        link.as = 'document';
-        link.href = a.href;
-        document.head.appendChild(link);
-      }, 65);
+    if (!sidebar || !document.querySelector('main')) return;
+    if (!global.history || !global.history.pushState || !global.fetch || !global.DOMParser) return;
+
+    var cache = new Map();
+    var inflight = new Map();
+    var TTL = 15000;
+    var navSeq = 0;
+    var hoverTimer = null;
+
+    function isEligibleAdminLink(a) {
+      if (!a || !a.getAttribute) return false;
+      var raw = a.getAttribute('href');
+      if (!raw || raw.charAt(0) === '#' || /^(mailto:|tel:|javascript:)/i.test(raw)) return false;
+      if (a.target && a.target !== '_self') return false;
+      if (a.hasAttribute('download') || a.hasAttribute('data-no-pjax')) return false;
+      var u;
+      try { u = new URL(a.href, global.location.href); } catch (e) { return false; }
+      if (u.origin !== global.location.origin) return false;
+      var p = u.pathname + u.search;
+      if (!/(?:admin\.php|\/admin(?:\/|$))/i.test(p)) return false;
+      if (/post-edit/i.test(p)) return false;
+      return true;
     }
+
+    function normUrl(href) {
+      var u = new URL(href, global.location.href);
+      u.hash = '';
+      return u.href;
+    }
+
+    function fetchAdminHtml(href, useCache) {
+      var key = normUrl(href);
+      if (useCache) {
+        var hit = cache.get(key);
+        if (hit && (Date.now() - hit.ts) < TTL) return Promise.resolve(hit.html);
+      }
+      if (inflight.has(key)) return inflight.get(key);
+      var req = fetch(key, {
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'SY-PJAX', 'Accept': 'text/html' }
+      }).then(function (resp) {
+        inflight.delete(key);
+        var ct = resp.headers.get('content-type') || '';
+        if (!resp.ok || ct.indexOf('text/html') === -1) throw new Error('non-html');
+        if (resp.redirected && !/(?:admin\.php|\/admin(?:\/|$))/i.test(resp.url)) throw new Error('redirect');
+        return resp.text().then(function (html) {
+          cache.set(key, { html: html, ts: Date.now() });
+          if (cache.size > 12) {
+            var oldest = cache.keys().next().value;
+            if (oldest) cache.delete(oldest);
+          }
+          return html;
+        });
+      }, function (err) {
+        inflight.delete(key);
+        throw err;
+      });
+      inflight.set(key, req);
+      return req;
+    }
+
+    function syncAdminChrome(doc) {
+      var newLinks = doc.querySelectorAll('#sidebar a.nav-link[href]');
+      var activeMap = new Map();
+      newLinks.forEach(function (nl) {
+        activeMap.set(nl.getAttribute('href'), {
+          active: nl.classList.contains('active'),
+          badge: nl.querySelector('.nav-badge') ? nl.querySelector('.nav-badge').textContent : ''
+        });
+      });
+      sidebar.querySelectorAll('a.nav-link[href]').forEach(function (cl) {
+        var info = activeMap.get(cl.getAttribute('href'));
+        if (!info) return;
+        cl.classList.toggle('active', info.active);
+        var curBadge = cl.querySelector('.nav-badge');
+        if (info.badge) {
+          if (!curBadge) {
+            curBadge = document.createElement('span');
+            curBadge.className = 'nav-badge';
+            cl.appendChild(curBadge);
+          }
+          curBadge.textContent = info.badge;
+        } else if (curBadge && curBadge.parentNode) {
+          curBadge.parentNode.removeChild(curBadge);
+        }
+      });
+    }
+
+    function syncPageScripts(doc) {
+      document.querySelectorAll('script[src*="js/pages/admin/"]').forEach(function (s) {
+        if (s.parentNode) s.parentNode.removeChild(s);
+      });
+      var newScripts = doc.querySelectorAll('script[src*="js/pages/admin/"]');
+      newScripts.forEach(function (ns) {
+        var el = document.createElement('script');
+        el.src = ns.getAttribute('src');
+        el.async = false;
+        document.body.appendChild(el);
+      });
+    }
+
+    function navigate(href, push) {
+      var mySeq = ++navSeq;
+      closeAllSelects();
+      var curMain = document.querySelector('main');
+      if (curMain) curMain.style.opacity = '0.78';
+
+      fetchAdminHtml(href, push).then(function (html) {
+        if (mySeq !== navSeq) return;
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        var newMain = doc.querySelector('main');
+        var isAdminDoc = doc.body && doc.body.classList.contains('is-admin');
+        if (!newMain || !isAdminDoc) {
+          global.location.href = href;
+          return;
+        }
+        curMain = document.querySelector('main');
+        if (!curMain || !curMain.parentNode) {
+          global.location.href = href;
+          return;
+        }
+        resetPageHandlers();
+        curMain.parentNode.replaceChild(document.importNode(newMain, true), curMain);
+
+        var curAfter = document.getElementById('sy-page-after');
+        var newAfter = doc.getElementById('sy-page-after');
+        if (curAfter && newAfter) {
+          curAfter.innerHTML = newAfter.innerHTML;
+        }
+        var newTitle = doc.querySelector('title');
+        if (newTitle) document.title = newTitle.textContent;
+
+        syncAdminChrome(doc);
+        if (push) {
+          try { global.history.pushState({ syAdminPjax: true, url: href }, '', href); } catch (e) {}
+        }
+        // Close mobile drawer if open
+        if (sidebar.classList.contains('translate-x-0')) {
+          sidebar.classList.remove('translate-x-0');
+          sidebar.classList.add('-translate-x-full');
+          var bd = document.getElementById('mobile-backdrop');
+          if (bd) bd.classList.add('hidden', 'opacity-0');
+        }
+        initAdminSelects();
+        initBatchCounters();
+        syncPageScripts(doc);
+        global.scrollTo(0, 0);
+      }, function () {
+        if (mySeq !== navSeq) return;
+        global.location.href = href;
+      });
+    }
+
+    // Hover 65ms prefetch for sidebar admin links
     sidebar.addEventListener('pointerenter', function (e) {
       var a = e.target && e.target.closest ? e.target.closest('a.nav-link[href]') : null;
-      if (a) schedule(a);
+      if (!a || a.classList.contains('active') || !isEligibleAdminLink(a)) return;
+      clearTimeout(hoverTimer);
+      hoverTimer = setTimeout(function () {
+        fetchAdminHtml(a.href, true).catch(function () {});
+      }, 65);
     }, true);
     sidebar.addEventListener('pointerleave', function () {
-      clearTimeout(timer);
+      clearTimeout(hoverTimer);
     }, true);
+
+    // Intercept sidebar admin link clicks
+    sidebar.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target && e.target.closest ? e.target.closest('a.nav-link[href]') : null;
+      if (!a || !isEligibleAdminLink(a)) return;
+      if (normUrl(a.href) === normUrl(global.location.href)) return;
+      e.preventDefault();
+      navigate(a.href, true);
+    });
+
+    global.addEventListener('popstate', function () {
+      if (/(?:admin\.php|\/admin(?:\/|$))/i.test(global.location.pathname + global.location.search)) {
+        navigate(global.location.href, false);
+      }
+    });
+
+    // Clear prefetch cache on any admin form submit so fresh data is loaded next
+    document.addEventListener('submit', function () { cache.clear(); }, true);
   }
 
   function initAdmin() {
     initAdminSelects();
     initBatchCounters();
     initAdminDelegation();
-    initAdminPrefetch();
+    initAdminPjax();
   }
 
   if (document.readyState === 'loading') {

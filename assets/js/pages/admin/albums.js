@@ -1001,8 +1001,8 @@
     })(0);
   };
 
-  /* 恢复上次的筛选条件（刷新、保存后不丢） */
-  document.addEventListener('DOMContentLoaded', function () {
+  /* 恢复上次的筛选条件（刷新、保存与后台 PJAX 切页后均生效） */
+  function initAlbumsPage() {
     if ($('album-card-grid')) global.renderAlbumCards(1);
     if ($('upload-cat')) global.filterUploadAlbums();
 
@@ -1024,7 +1024,12 @@
         openModal('after-album-modal');
       }
     }
-  });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAlbumsPage);
+  } else {
+    initAlbumsPage();
+  }
 
   var coverSearchEl = $('cover-search');
   if (coverSearchEl) {

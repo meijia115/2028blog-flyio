@@ -15,7 +15,7 @@ include SY_ROOT . '/app/views/partials/head.php';
 <?php View::partial('admin-chrome', ['active' => $active, 'unread' => (int) ($chrome['unread'] ?? 0)]); ?>
 <?= $content ?>
 </div>
-<?= View::section('after') ?>
+<div id="sy-page-after"><?= View::section('after') ?></div>
 <?php include SY_ROOT . '/app/views/partials/scripts.php'; ?>
 </body>
 </html>
